@@ -41,3 +41,33 @@ def test_bad_method_is_rejected(client):
 def test_bad_top_n_is_rejected(client):
     r=client.post("/api/extract",json={"text":"A sufficiently long article for keyword extraction.","top_n":0})
     assert r.status_code==400
+
+
+def test_homepage_renders_ui(client):
+    r=client.get("/")
+    assert r.status_code==200
+    assert b"Find the words that" in r.data
+    assert b"source-text" in r.data
+
+def test_models_endpoint_lists_four_algorithms(client):
+    r=client.get("/api/models")
+    assert r.status_code==200
+    assert {m["id"] for m in r.json["models"]}==set(FakeExtractor.METHODS)
+
+@pytest.mark.parametrize("value",[1.5,True,"1.5","01"])
+def test_non_integer_top_n_is_rejected(client,value):
+    r=client.post("/api/extract",json={"text":"A sufficiently long article for keyword extraction.","top_n":value})
+    assert r.status_code==400
+
+@pytest.mark.parametrize("value",["NaN","Infinity","-Infinity"])
+def test_non_finite_diversity_is_rejected(client,value):
+    r=client.post("/api/extract",json={"text":"A sufficiently long article for keyword extraction.","diversity":value})
+    assert r.status_code==400
+
+def test_extract_all_rejects_non_object_json(client):
+    r=client.post("/api/extract/all",json=["not","an","object"])
+    assert r.status_code==400
+
+def test_extract_all_rejects_invalid_top_n(client):
+    r=client.post("/api/extract/all",json={"text":"A sufficiently long article for keyword extraction.","top_n":31})
+    assert r.status_code==400
