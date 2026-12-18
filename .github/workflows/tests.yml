@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
 concurrency:
-  group: keyword-tests-${{ github.ref }}
+  group: keyword-tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
