@@ -61,7 +61,7 @@ function renderAnalytics(){
  record.keywords.forEach(item=>{const term=item.keyword.toLowerCase(),source=record.text.toLowerCase();let count=0,pos=0;while((pos=source.indexOf(term,pos))!==-1){count++;pos+=Math.max(1,term.length);}
   const word=document.createElement("span");word.className="cloud-word";word.style.fontSize=(14+(Number(item.score)||0)/max*22)+"px";word.textContent=item.keyword;cloud.append(word);
   const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(item.keyword)+"</td><td>"+Number(item.score).toFixed(4)+"</td><td>"+count+"</td>";table.append(tr);
-  const bar=document.createElement("div");bar.className="frequency-row";bar.innerHTML="<span>"+esc(item.keyword)+"</span><div class='usage-track'><i style='width:"+Math.max(3,(Number(item.score)||0)/max*100)+"%'></i></div><b>"+count+"</b>";chart.append(bar);
+  const bar=document.createElement("div");bar.className="frequency-row";const occurrenceMax=Math.max(1,...record.keywords.map(entry=>{const needle=entry.keyword.toLowerCase();let total=0,offset=0;while((offset=source.indexOf(needle,offset))!==-1){total++;offset+=Math.max(1,needle.length);}return total;}));bar.innerHTML="<span>"+esc(item.keyword)+"</span><div class='usage-track'><i style='width:"+Math.max(3,count/occurrenceMax*100)+"%'></i></div><b>"+count+"</b>";chart.append(bar);
  });el("analytics-meta").textContent=record.title+" · "+fmtDate(record.created_at);
 }
 ["history-search","history-method"].forEach(id=>el(id).addEventListener("input",renderHistory));
