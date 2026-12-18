@@ -65,5 +65,25 @@ function renderAnalytics(){
  });el("analytics-meta").textContent=record.title+" · "+fmtDate(record.created_at);
 }
 ["history-search","history-method"].forEach(id=>el(id).addEventListener("input",renderHistory));
-el("analytics-source").addEventListener("change",renderAnalytics);
+el("analytics-source").addEventListener("change",renderAnalytics);\n
+async function discoverTopics(){
+ const items=readHistory(),selector=el("analytics-source"),record=items[selector.value==="latest"?0:Number(selector.value)];
+ if(!record){el("topic-status").textContent="Run or select a saved analysis first.";return;}
+ const button=el("topic-btn");button.disabled=true;el("topic-status").textContent="Discovering document topics...";
+ try{
+  const response=await fetch("/api/topics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:record.text,num_topics:Number(el("topic-count").value),words_per_topic:Number(el("topic-words").value)})});
+  const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||"Topic discovery failed.");
+  const output=el("topic-results");output.replaceChildren();
+  data.topics.forEach(topic=>{
+   const card=document.createElement("article");card.className="panel compare-card";
+   const heading=document.createElement("h3");heading.textContent="Topic "+topic.topic_id+" · "+topic.label;card.append(heading);
+   const meta=document.createElement("p");meta.className="muted";meta.textContent="Average document share: "+(topic.document_share*100).toFixed(1)+"%";card.append(meta);
+   topic.keywords.forEach(item=>{const row=document.createElement("div");row.className="compare-row";const name=document.createElement("span");name.textContent=item.keyword;const score=document.createElement("b");score.textContent=item.weight.toFixed(2);row.append(name,score);card.append(row);});
+   output.append(card);
+  });
+  el("topic-status").textContent="Discovered "+data.topics.length+" topics from "+data.segments_analyzed+" text segments · "+data.processing_time+"s. Topics are exploratory and may need human interpretation.";
+ }catch(error){el("topic-status").textContent=error.message;}finally{button.disabled=false;}
+}
+el("topic-btn").addEventListener("click",discoverTopics);
+
 renderDashboard();syncCounts();el("diversity-value").textContent=Number(diversity.value).toFixed(2);el("top-n-value").textContent=el("top-n").value;
