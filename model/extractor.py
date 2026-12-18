@@ -1,12 +1,19 @@
 """KeyBERT, YAKE, RAKE and weighted ensemble keyword extraction.
 
-RAKE is configured with local tokenizers and a built-in stopword list so the
-service does not depend on downloading NLTK corpora at runtime.
+The compact MiniLM model and serialized inference reduce peak memory use on
+small CPU-only hosts. RAKE uses local tokenizers and built-in stopwords.
 """
 import json
+import os
 import re
 import threading
 from pathlib import Path
+
+# Keep BLAS/tokenizer thread pools small on constrained single-instance hosts.
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from nltk.tokenize import wordpunct_tokenize
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
@@ -34,13 +41,14 @@ class KeywordExtractor:
         )
         self.rake = Rake(
             stopwords=set(ENGLISH_STOP_WORDS),
-            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\s+", value.strip()),
+            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\\s+", value.strip()),
             word_tokenizer=wordpunct_tokenize,
             max_length=int(rc.get("max_length", 3)),
             min_length=int(rc.get("min_length", 1)),
         )
         self._keybert = None
         self._keybert_lock = threading.Lock()
+        self._keybert_inference_lock = threading.Lock()
         self._rake_lock = threading.Lock()
 
         weights = cfg.get("ensemble", {}).get(
@@ -57,22 +65,31 @@ class KeywordExtractor:
         if self._keybert is None:
             with self._keybert_lock:
                 if self._keybert is None:
+                    # Configure PyTorch before importing KeyBERT/transformers.
+                    import torch
+                    torch.set_num_threads(1)
+                    try:
+                        torch.set_num_interop_threads(1)
+                    except RuntimeError:
+                        pass
                     from keybert import KeyBERT
                     name = self.config.get("models", {}).get("keybert", {}).get(
-                        "model_name", "all-MiniLM-L6-v2"
+                        "model_name", "paraphrase-MiniLM-L3-v2"
                     )
                     self._keybert = KeyBERT(model=name)
         return self._keybert
 
     def extract_keybert(self, text, top_n=10, diversity=0.5):
-        rows = self._get_keybert().extract_keywords(
-            text,
-            keyphrase_ngram_range=(1, 3),
-            stop_words="english",
-            use_mmr=True,
-            diversity=diversity,
-            top_n=top_n,
-        )
+        # Serialize embedding inference to avoid concurrent model-memory spikes.
+        with self._keybert_inference_lock:
+            rows = self._get_keybert().extract_keywords(
+                text,
+                keyphrase_ngram_range=(1, 3),
+                stop_words="english",
+                use_mmr=True,
+                diversity=diversity,
+                top_n=top_n,
+            )
         return [(str(k), round(float(v), 4)) for k, v in rows]
 
     def extract_yake(self, text, top_n=10):
