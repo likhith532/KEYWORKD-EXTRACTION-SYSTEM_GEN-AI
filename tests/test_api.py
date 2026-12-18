@@ -132,10 +132,10 @@ def test_topic_endpoint_rejects_non_integer_topic_count(client, value):
 def test_topic_model_splits_newline_separated_document_sections():
     from model.topic_model import discover_topics
     text = (
-        "Climate science studies global warming and renewable energy.\\n"
-        "Solar power and wind energy reduce greenhouse gas emissions.\\r\\n"
-        "Hospitals provide patient care and medical diagnosis services.\\n"
-        "Doctors use clinical research and medical technology for outcomes.\\n"
+        "Climate science studies global warming and renewable energy.\n"
+        "Solar power and wind energy reduce greenhouse gas emissions.\\r\n"
+        "Hospitals provide patient care and medical diagnosis services.\n"
+        "Doctors use clinical research and medical technology for outcomes.\n"
     )
     result = discover_topics(text, num_topics=3, words_per_topic=5)
     assert result["segments_analyzed"] == 4
