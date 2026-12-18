@@ -2,6 +2,8 @@
 import os
 import time
 import math
+import io
+from werkzeug.utils import secure_filename
 from flask import Flask, jsonify, render_template, request
 from flask_cors import CORS
 from model.extractor import KeywordExtractor
@@ -103,6 +105,75 @@ def extract_all_methods():
     except Exception:
         app.logger.exception("All-method extraction failed")
         return jsonify({"success":False,"error":"Keyword extraction failed. Please try again."}), 500
+
+
+@app.post("/api/compare")
+def compare_algorithms():
+    """Run the existing four extractors on identical input and settings."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "error": "A JSON object is required."}), 400
+    payload, error = validate_payload({**data, "method": "ensemble"}, max_top_n=30)
+    if error:
+        return jsonify({"success": False, "error": error[0]}), error[1]
+    try:
+        start = time.perf_counter()
+        raw = get_extractor().extract_all(payload["text"], payload["top_n"], payload["diversity"])
+        results = {method: [{"keyword": word, "score": score} for word, score in rows]
+                   for method, rows in raw.items()}
+        sets = [{row["keyword"].casefold() for row in rows} for rows in results.values()]
+        common = sorted(set.intersection(*sets)) if sets else []
+        counts = {}
+        for rows in results.values():
+            for row in rows:
+                key = row["keyword"].casefold()
+                counts[key] = counts.get(key, 0) + 1
+        return jsonify({"success": True, "results": results, "common_keywords": common,
+                        "keyword_method_counts": counts,
+                        "processing_time": round(time.perf_counter() - start, 3)})
+    except Exception:
+        app.logger.exception("Algorithm comparison failed")
+        return jsonify({"success": False, "error": "Comparison failed. Please try again."}), 500
+
+
+@app.post("/api/documents/parse")
+def parse_document():
+    """Extract text from a bounded PDF, DOCX or TXT upload; no file is persisted."""
+    if "file" not in request.files:
+        return jsonify({"success": False, "error": "Choose a PDF, DOCX or TXT file."}), 400
+    uploaded = request.files["file"]
+    filename = secure_filename(uploaded.filename or "")
+    extension = os.path.splitext(filename)[1].lower()
+    if extension not in {".pdf", ".docx", ".txt"}:
+        return jsonify({"success": False, "error": "Only PDF, DOCX and TXT files are supported."}), 400
+    raw = uploaded.read(app.config["MAX_CONTENT_LENGTH"] + 1)
+    if not raw or len(raw) > app.config["MAX_CONTENT_LENGTH"]:
+        return jsonify({"success": False, "error": "File is empty or exceeds the upload size limit."}), 413
+    try:
+        if extension == ".txt":
+            text = raw.decode("utf-8-sig")
+        elif extension == ".pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(raw), strict=True)
+            if len(reader.pages) > 100:
+                return jsonify({"success": False, "error": "PDFs are limited to 100 pages."}), 413
+            text = "\\n".join((page.extract_text() or "") for page in reader.pages)
+        else:
+            from docx import Document
+            document = Document(io.BytesIO(raw))
+            text = "\\n".join(paragraph.text for paragraph in document.paragraphs)
+        text = text.strip()
+        if len(text) < 10:
+            return jsonify({"success": False, "error": "Could not extract at least 10 characters of text from this file."}), 400
+        if len(text) > 50000:
+            text = text[:50000]
+        return jsonify({"success": True, "filename": filename, "text": text,
+                        "characters": len(text)})
+    except UnicodeDecodeError:
+        return jsonify({"success": False, "error": "TXT files must use UTF-8 encoding."}), 400
+    except Exception:
+        app.logger.exception("Document parsing failed")
+        return jsonify({"success": False, "error": "Unable to read this document. It may be damaged or scanned."}), 400
 
 @app.errorhandler(413)
 def too_large(_error):
