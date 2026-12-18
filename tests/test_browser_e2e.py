@@ -28,8 +28,11 @@ def test_browser_extract_and_copy_with_yake():
             page.locator("#results-section").wait_for(state="visible", timeout=30000)
             assert page.locator(".keyword").count() > 0
             assert "Extraction completed successfully" in page.locator("#status").inner_text()
+            expected_keyword = page.locator(".keyword strong").first.inner_text()
             page.locator("#copy-btn").click()
-            assert "inflation" in page.evaluate("navigator.clipboard.readText()").lower() or page.locator("#copy-btn").inner_text() == "Copied!"
+            copied_text = page.evaluate("navigator.clipboard.readText()")
+            assert copied_text.strip(), "Copy button left the clipboard empty"
+            assert expected_keyword in copied_text, "Clipboard does not contain the displayed keyword"
             browser.close()
     finally:
         server.shutdown()
