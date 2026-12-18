@@ -75,16 +75,3 @@ The Render Blueprint targets the Free plan, with one Gunicorn worker, two thread
 ## Notes on scores
 Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT-style scores are normalized sentence-aware phrase relevance values selected with token-overlap MMR diversity. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
 
-## NLP analytics workspace (feature branch)
-
-The `feature/nlp-analytics-platform` branch adds a dashboard, existing-engine extraction workspace, four-method comparison, document text parsing, keyword analytics/word cloud, and analysis history.
-
-- Dashboard statistics are derived from analysis records saved in the current browser.
-- Analysis history currently uses browser `localStorage` (up to 100 records); it is browser/device-local, not a shared account database, and clearing browser storage removes it.
-- PDF, DOCX and TXT uploads are parsed in memory and passed into the existing extraction workflow. Files are not persisted on the server. Uploads are limited by the existing 1 MiB request cap; PDFs are limited to 100 pages and extracted text is capped at 50,000 characters.
-- `POST /api/compare` runs the same four existing algorithms with identical text and settings. Scores remain method-specific ranking values, not calibrated probabilities.
-- `POST /api/documents/parse` accepts a multipart `file` field for PDF, DOCX or TXT and returns extracted text for user review.
-- No login system, shared PostgreSQL history, durable document storage, batch processing, or admin workspace is included in this phase. Those require a persistent data service and separate security design.
-- The existing `/api/extract`, `/api/extract/all`, `/api/models` and `/api/health` contracts remain available.
-
-The Render Blueprint remains on the Free plan with a single Gunicorn worker and bounded uploads. Do not deploy the feature branch to production until CI and manual browser/API verification pass.
