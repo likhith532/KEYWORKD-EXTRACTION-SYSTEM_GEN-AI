@@ -1,7 +1,7 @@
 """Lazy, optional SQLAlchemy database access.
 
-If DATABASE_URL is absent or the database is unavailable, importing the Flask
-application and using the original extraction endpoints remains unaffected.
+The Flask extraction application does not initialize this module at import time.
+A missing or unavailable DATABASE_URL therefore never blocks basic extraction.
 """
 import os
 from contextlib import contextmanager
@@ -16,9 +16,13 @@ def database_url():
     value = os.getenv("DATABASE_URL", "").strip()
     if not value:
         return None
-    # Render/Neon may provide the legacy postgres:// scheme.
+    # Normalize provider legacy URLs and explicitly select installed psycopg 3.
     if value.startswith("postgres://"):
         value = "postgresql://" + value[len("postgres://"):]
+    if value.startswith("postgresql://"):
+        value = "postgresql+psycopg://" + value[len("postgresql://"):]
+    if not value.startswith("postgresql+psycopg://"):
+        raise RuntimeError("DATABASE_URL must use a PostgreSQL connection URL.")
     return value
 
 
@@ -28,15 +32,21 @@ def get_engine():
     if not url:
         raise RuntimeError("DATABASE_URL is not configured.")
     parsed = make_url(url)
-    if parsed.get_backend_name() != "postgresql":
-        raise RuntimeError("DATABASE_URL must point to PostgreSQL.")
+    if parsed.get_backend_name() != "postgresql" or parsed.get_driver_name() != "psycopg":
+        raise RuntimeError("DATABASE_URL must use PostgreSQL with psycopg 3.")
+    connect_args = {"connect_timeout": 5}
+    # Neon connection strings normally include sslmode=require. Enforce TLS
+    # when callers provide a bare URL, without overriding explicit query args.
+    if "sslmode" not in parsed.query:
+        connect_args["sslmode"] = "require"
     return create_engine(
         url,
         pool_pre_ping=True,
         pool_recycle=300,
         pool_size=1,
         max_overflow=0,
-        connect_args={"connect_timeout": 5},
+        pool_timeout=5,
+        connect_args=connect_args,
     )
 
 
@@ -60,7 +70,7 @@ def session_scope():
 
 
 def check_database_connection():
-    """Return True only when a configured PostgreSQL database responds."""
+    """Return True only when configured PostgreSQL responds to SELECT 1."""
     try:
         with get_engine().connect() as connection:
             connection.execute(text("SELECT 1"))
@@ -70,7 +80,7 @@ def check_database_connection():
 
 
 def clear_engine_cache():
-    """Test helper; dispose cached connections before clearing configuration."""
+    """Dispose cached connections before tests change environment settings."""
     if get_engine.cache_info().currsize:
         get_engine().dispose()
     get_session_factory.cache_clear()
