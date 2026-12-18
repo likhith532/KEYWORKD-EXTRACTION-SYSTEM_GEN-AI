@@ -1,6 +1,7 @@
 """Flask application for the Journalism and Research Keyword Extraction System."""
 import os
 import time
+import math
 from flask import Flask, jsonify, render_template, request
 from flask_cors import CORS
 from model.extractor import KeywordExtractor
@@ -29,11 +30,21 @@ def validate_payload(data, max_top_n=50):
     method = data.get("method", "ensemble")
     if not isinstance(method, str) or method.lower() not in KeywordExtractor.METHODS:
         return None, ("Invalid method. Choose keybert, yake, rake, or ensemble.", 400)
+    raw_top_n = data.get("top_n", 10)
+    raw_diversity = data.get("diversity", 0.5)
     try:
-        top_n = int(data.get("top_n", 10))
-        diversity = float(data.get("diversity", 0.5))
-    except (TypeError, ValueError):
-        return None, ("top_n and diversity must be numeric.", 400)
+        if isinstance(raw_top_n, bool):
+            raise ValueError
+        top_n = int(raw_top_n)
+        if isinstance(raw_top_n, float) and not raw_top_n.is_integer():
+            raise ValueError
+        if isinstance(raw_top_n, str) and str(top_n) != raw_top_n.strip():
+            raise ValueError
+        diversity = float(raw_diversity)
+        if not math.isfinite(diversity):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        return None, ("top_n must be an integer and diversity must be a finite number.", 400)
     if not 1 <= top_n <= max_top_n:
         return None, (f"top_n must be between 1 and {max_top_n}.", 400)
     if not 0 <= diversity <= 1:
