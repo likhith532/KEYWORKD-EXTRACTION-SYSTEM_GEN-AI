@@ -52,7 +52,7 @@ class Analysis(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     document: Mapped[Document | None] = relationship(back_populates="analyses")
-    keywords: Mapped[list["Keyword"]] = relationship(back_populates="analysis", cascade="all, delete-orphan")
+    keywords: Mapped[list["Keyword"]] = relationship(back_populates="analysis", cascade="all, delete-orphan", order_by="Keyword.rank")
     intelligence_results: Mapped[list["IntelligenceResult"]] = relationship(back_populates="analysis", cascade="all, delete-orphan")
 
 
