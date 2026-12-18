@@ -1,0 +1,31 @@
+name: KeyBERT CPU Integration
+on:
+  push:
+    branches: [repair/deploy-readiness]
+    paths:
+      - "model/**"
+      - "tests/test_real_inference.py"
+      - "requirements.txt"
+      - ".github/workflows/keybert-integration.yml"
+  workflow_dispatch:
+jobs:
+  keybert-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HOME: ~/.cache/huggingface
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU-only PyTorch
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install application dependencies
+        run: pip install -r requirements.txt
+      - name: Install NLTK data
+        run: python -m nltk.downloader punkt punkt_tab stopwords
+      - name: Run real KeyBERT and ensemble inference
+        run: pytest -q tests/test_real_inference.py -m keybert
