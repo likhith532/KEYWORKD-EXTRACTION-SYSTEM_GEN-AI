@@ -20,10 +20,10 @@ def test_initial_migration_upgrade_and_downgrade():
         with Operations.context(context):
             MIGRATION.upgrade()
         assert set(inspect(connection).get_table_names()) == {
-            "alembic_version", "documents", "analyses", "keywords",
+            "documents", "analyses", "keywords",
             "collections", "collection_documents", "intelligence_results",
         }
         with Operations.context(context):
             MIGRATION.downgrade()
-        assert inspect(connection).get_table_names() == ["alembic_version"]
+        assert inspect(connection).get_table_names() == []
     engine.dispose()
