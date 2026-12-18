@@ -100,3 +100,22 @@ def test_compare_rejects_invalid_payloads(client, payload):
     r = client.post("/api/compare", json=payload)
     assert r.status_code == 400
     assert r.json["success"] is False
+
+def test_topic_endpoint_rejects_short_text(client):
+    r = client.post("/api/topics", json={"text": "too short"})
+    assert r.status_code == 400
+    assert r.json["success"] is False
+
+
+def test_topic_endpoint_discovers_topics(client):
+    text = ("Climate science studies global warming, carbon emissions and renewable energy. "
+            "Solar power and wind energy can reduce greenhouse gas emissions. "
+            "Hospitals provide patient care, medical diagnosis and public health services. "
+            "Doctors use clinical research and medical technology to improve patient outcomes. "
+            "Schools support student learning, teachers and educational development. "
+            "Digital learning platforms provide courses and classroom resources.")
+    r = client.post("/api/topics", json={"text": text, "num_topics": 3, "words_per_topic": 5})
+    assert r.status_code == 200
+    assert r.json["success"] is True
+    assert len(r.json["topics"]) >= 2
+    assert all(len(topic["keywords"]) == 5 for topic in r.json["topics"])
