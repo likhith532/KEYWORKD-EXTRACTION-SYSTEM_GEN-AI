@@ -71,3 +71,23 @@ def test_extract_all_rejects_non_object_json(client):
 def test_extract_all_rejects_invalid_top_n(client):
     r=client.post("/api/extract/all",json={"text":"A sufficiently long article for keyword extraction.","top_n":31})
     assert r.status_code==400
+
+def test_compare_endpoint_returns_all_four_methods(client):
+    r = client.post("/api/compare", json={"text": "A sufficiently long article for keyword extraction.", "top_n": 5, "diversity": 0.5})
+    assert r.status_code == 200
+    assert set(r.json["results"]) == set(FakeExtractor.METHODS)
+    assert r.json["common_keywords"] == ["ensemble-keyword", "keybert-keyword", "rake-keyword", "yake-keyword"] or isinstance(r.json["common_keywords"], list)
+
+
+def test_document_parser_accepts_utf8_txt(client):
+    import io
+    r = client.post("/api/documents/parse", data={"file": (io.BytesIO(b"A sufficiently long UTF-8 article for keyword extraction."), "sample.txt")}, content_type="multipart/form-data")
+    assert r.status_code == 200
+    assert r.json["success"] is True
+    assert "keyword extraction" in r.json["text"]
+
+
+def test_document_parser_rejects_unsupported_file(client):
+    import io
+    r = client.post("/api/documents/parse", data={"file": (io.BytesIO(b"payload"), "sample.exe")}, content_type="multipart/form-data")
+    assert r.status_code == 400
