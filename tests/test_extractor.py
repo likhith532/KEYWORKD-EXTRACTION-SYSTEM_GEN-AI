@@ -50,3 +50,25 @@ def test_ensemble_runs_with_lightweight_backend(extractor):
     obj, _, _ = extractor
     rows = obj.extract("Central bank policy affects inflation and employment. Economic growth, housing demand and consumer spending remain important.", method="ensemble", top_n=5, diversity=0.5)
     assert rows and len(rows) <= 5
+
+
+def test_keybert_style_scores_distinguish_phrase_relevance(extractor):
+    obj, _, _ = extractor
+    article = (
+        "The central bank announced a monetary policy decision after reviewing inflation. "
+        "Financial markets reacted to the interest rate announcement. "
+        "Economists assessed household spending, business investment and lending conditions. "
+        "The central bank said inflation remains a priority for monetary policy."
+    )
+    rows = obj.extract(article, method="keybert", top_n=12, diversity=0.25)
+    terms = [term for term, _ in rows]
+    scores = [score for _, score in rows]
+    assert any(" " in term for term in terms), "Expected meaningful multiword phrases"
+    assert len(set(scores)) > 1, "Phrase relevance scores should not all be identical"
+    assert all(0.0 <= score <= 1.0 for score in scores)
+    assert all(" the " not in f" {term} " for term in terms)
+
+
+def test_keybert_style_returns_empty_for_stopword_only_text(extractor):
+    obj, _, _ = extractor
+    assert obj.extract("the and or but if", method="keybert") == []
