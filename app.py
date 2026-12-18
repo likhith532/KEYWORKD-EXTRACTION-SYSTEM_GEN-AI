@@ -58,7 +58,11 @@ def validate_payload(data, max_top_n=50):
 
 def _database_configured():
     from persistence.database import database_url
-    return bool(database_url())
+    try:
+        return bool(database_url())
+    except RuntimeError:
+        app.logger.exception("Invalid optional DATABASE_URL; continuing without persistence")
+        return False
 
 
 def _persist_analysis(*, text, method, top_n, diversity, keywords, elapsed, title="Text analysis",
