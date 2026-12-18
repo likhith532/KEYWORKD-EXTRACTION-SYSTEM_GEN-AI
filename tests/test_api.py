@@ -76,7 +76,9 @@ def test_compare_endpoint_returns_all_four_methods(client):
     r = client.post("/api/compare", json={"text": "A sufficiently long article for keyword extraction.", "top_n": 5, "diversity": 0.5})
     assert r.status_code == 200
     assert set(r.json["results"]) == set(FakeExtractor.METHODS)
-    assert r.json["common_keywords"] == []\n    assert r.json["keyword_method_counts"] == {f"{method}-keyword": 1 for method in FakeExtractor.METHODS}\n    assert set(r.json["results"]) == set(FakeExtractor.METHODS)
+    assert r.json["common_keywords"] == []
+    assert r.json["keyword_method_counts"] == {f"{method}-keyword": 1 for method in FakeExtractor.METHODS}
+    assert set(r.json["results"]) == set(FakeExtractor.METHODS)
 
 
 def test_document_parser_accepts_utf8_txt(client):
