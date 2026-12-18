@@ -23,7 +23,7 @@ async function runExtraction(){
  if(text.length<10){el("status").textContent="Please enter at least 10 characters.";return;}
  extractButton.disabled=true;el("status").textContent="Extracting keywords with the existing lightweight models...";
  try{const response=await fetch("/api/extract",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,method,top_n,diversity:div})});const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||"Extraction failed.");
- last=data.keywords||[];renderKeywords(last);el("results-meta").textContent=data.count+" keywords · "+LABELS[method]+" · "+data.processing_time+"s · diversity "+div.toFixed(2);el("results-section").hidden=false;el("status").textContent="Extraction completed and saved to this browser's history.";
+ last=data.keywords||[];renderKeywords(last);el("results-meta").textContent=data.count+" keywords · "+LABELS[method]+" · "+data.processing_time+"s · diversity "+div.toFixed(2);el("results-section").hidden=false;el("status").textContent="Extraction completed successfully. Saved to this browser's history.";
  const record={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),title:(el("document-file").files[0]?.name||"Text analysis"),text,method,top_n,diversity:div,keywords:last,processing_time:data.processing_time,created_at:new Date().toISOString()};
  saveAnalysis(record);el("results-section").scrollIntoView({behavior:"smooth",block:"start"});
  }catch(error){el("status").textContent=error.message;}finally{extractButton.disabled=false;}
