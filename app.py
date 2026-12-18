@@ -63,10 +63,10 @@ def health_check():
 @app.get("/api/models")
 def models_info():
     return jsonify({"models": [
-        {"id":"keybert","name":"KeyBERT","description":"BERT-based semantic keyword extraction","best_for":"Context-aware keywords","speed":"Medium"},
+        {"id":"keybert","name":"KeyBERT","description":"Lightweight TF-IDF and maximal marginal relevance (MMR) ranking; no transformer download","best_for":"Fast local phrase ranking with diversity control","speed":"Fast"},
         {"id":"yake","name":"YAKE","description":"Statistical keyword extraction","best_for":"Fast extraction without a neural model","speed":"Very fast"},
         {"id":"rake","name":"RAKE","description":"Graph-based phrase extraction","best_for":"Multi-word keyphrases","speed":"Fast"},
-        {"id":"ensemble","name":"Ensemble","description":"Weighted combination of all three methods","best_for":"Combined keyword coverage","speed":"Slower"}
+        {"id":"ensemble","name":"Ensemble","description":"Weighted combination of lightweight TF-IDF/MMR, YAKE and RAKE","best_for":"Combined keyword coverage","speed":"Fast"}
     ]})
 
 @app.post("/api/extract")
