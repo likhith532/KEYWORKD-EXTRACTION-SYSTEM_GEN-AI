@@ -1,186 +1,72 @@
-# 🔑 Keyword Extraction System
+# Keyword Extraction System
 
-A powerful AI-powered keyword extraction system for **Journalism and Research** domain. Built with KeyBERT, YAKE, and RAKE algorithms with a beautiful, clean UI.
+A Flask-based keyword extraction application for journalism and research. It preserves the project's four intended methods: **KeyBERT**, **YAKE**, **RAKE**, and a weighted **Ensemble**.
 
-![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
-![Flask](https://img.shields.io/badge/Flask-2.2+-green.svg)
-![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+## Features
+- Semantic keyword extraction with KeyBERT and the all-MiniLM-L6-v2 sentence-transformer.
+- Statistical extraction with YAKE.
+- Phrase extraction with RAKE.
+- Weighted ensemble that combines the three algorithms.
+- Dark, responsive browser UI, sample article, keyword scores, and copy results.
+- JSON API for single-method extraction and comparison across all methods.
 
-## ✨ Features
-
-- **Multiple Extraction Methods:**
-  - 🧠 **KeyBERT** - BERT-based semantic keyword extraction
-  - 📊 **YAKE** - Statistical keyword extraction
-  - 🔗 **RAKE** - Graph-based keyword extraction
-  - 🎯 **Ensemble** - Combined method for best accuracy
-
-- **Domain Optimized:** Specifically tuned for journalism and research texts
-- **Beautiful UI:** Clean, modern interface with unique fonts
-- **Real-time Processing:** Fast keyword extraction with progress feedback
-- **Sample Texts:** Pre-loaded examples for quick testing
-
-## 📁 Project Structure
-
+## Project structure
 ```
-keyword-extraction-system/
-├── backend/
-│   ├── app.py                 # Flask backend server
-│   ├── requirements.txt       # Python dependencies
-│   ├── model/
-│   │   ├── extractor.py       # Keyword extraction module
-│   │   ├── config.json        # Model configuration
-│   │   └── __init__.py
-│   ├── templates/
-│   │   └── index.html         # Frontend UI
-│   └── static/                # Static assets (optional)
-├── Keyword_Extraction_Training.ipynb  # Google Colab training notebook
-└── README.md
+app.py
+model/
+  __init__.py
+  config.json
+  extractor.py
+templates/index.html
+static/css/styles.css
+static/js/app.js
+tests/
+requirements.txt
+render.yaml
+Keyword_Extraction_Training.ipynb
 ```
 
-## 🚀 Quick Start
-
-### 1. Clone/Download the Project
-
-### 2. Install Dependencies
-
+## Local setup (Python 3.11 recommended)
 ```bash
-cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 3. Download NLTK Data
-
-```python
-import nltk
-nltk.download('punkt')
-nltk.download('stopwords')
-nltk.download('averaged_perceptron_tagger')
-```
-
-### 4. Run the Server
-
-```bash
+python -m nltk.downloader punkt punkt_tab stopwords
 python app.py
 ```
+Open http://127.0.0.1:5000.
 
-### 5. Open in Browser
+On Windows, `setup.bat` installs dependencies and NLTK resources; then run `run.bat`.
 
-Navigate to `http://localhost:5000`
-
-## 📓 Google Colab Training
-
-The `Keyword_Extraction_Training.ipynb` notebook allows you to:
-
-1. Load and explore news datasets (AG News)
-2. Train/test all extraction models
-3. Benchmark performance
-4. Export the model as a ZIP file
-
-### To Use Colab Notebook:
-
-1. Upload `Keyword_Extraction_Training.ipynb` to Google Colab
-2. Run all cells
-3. Download the generated `keyword_extraction_model.zip`
-4. Extract and place in the `backend/model/` directory
-
-## 🔧 API Reference
-
-### Extract Keywords
-
-**POST** `/api/extract`
-
+## API
+### POST /api/extract
 ```json
-{
-    "text": "Your text here...",
-    "method": "ensemble",
-    "top_n": 10
-}
+{"text":"Your article text with at least ten characters.","method":"ensemble","top_n":10,"diversity":0.5}
 ```
+Allowed methods: `keybert`, `yake`, `rake`, `ensemble`. `top_n` is 1–50 and `diversity` is 0–1.
 
-**Response:**
-
+### POST /api/extract/all
 ```json
-{
-    "success": true,
-    "method": "ensemble",
-    "keywords": [
-        {"keyword": "federal reserve", "score": 0.95},
-        {"keyword": "interest rate", "score": 0.87}
-    ],
-    "count": 10,
-    "processing_time": 0.5
-}
+{"text":"Your article text with at least ten characters.","top_n":10,"diversity":0.5}
 ```
+Returns a separate result list for each of the four methods.
 
-### Available Methods
+### GET /api/health and GET /api/models
+Health/readiness metadata and descriptions of the available algorithms.
 
-| Method | Description | Speed |
-|--------|-------------|-------|
-| `keybert` | Semantic BERT-based extraction | Medium |
-| `yake` | Statistical extraction | Fast |
-| `rake` | Graph-based extraction | Fast |
-| `ensemble` | Weighted combination | Slower |
+## Training notebook
+The Colab notebook explores AG News and demonstrates the extraction approaches and benchmark flow. It is a research/training notebook, not a runtime prerequisite: the application loads the configured sentence-transformer model on the first KeyBERT request. The first KeyBERT request may take longer while model weights are downloaded and cached. The other algorithms do not require that transformer model.
 
-## 🎨 Frontend Features
-
-- 🌙 Dark theme with gradient accents
-- 📱 Fully responsive design
-- ⌨️ Keyboard shortcuts (Ctrl+Enter to extract)
-- 📋 Copy keywords with one click
-- 📝 Sample texts for quick testing
-- 📊 Real-time statistics display
-
-## 📊 Dataset Reference
-
-The models are optimized using:
-
-- **AG News Dataset**: 120,000 news articles across 4 categories
-  - World News
-  - Sports
-  - Business
-  - Science/Technology
-
-Source: [HuggingFace AG News](https://huggingface.co/datasets/ag_news)
-
-## 🛠️ Configuration
-
-Edit `model/config.json` to customize:
-
-```json
-{
-    "models": {
-        "keybert": {"model_name": "all-MiniLM-L6-v2"},
-        "ensemble": {
-            "weights": {
-                "keybert": 0.5,
-                "yake": 0.3,
-                "rake": 0.2
-            }
-        }
-    },
-    "default_params": {
-        "top_n": 10,
-        "diversity": 0.5
-    }
-}
-```
-
-## 📦 Production Deployment
-
-Using Gunicorn:
-
+## Tests
 ```bash
-gunicorn -w 4 -b 0.0.0.0:5000 app:app
+pytest -q
+python -m compileall -q app.py model tests
 ```
+GitHub Actions runs these checks on pushes to the repair branch and pull requests to main.
 
-## 🤝 Contributing
+## Deployment
+The repository includes a Render Blueprint in `render.yaml`. Review its service plan and estimated cost in Render before applying it. The production server uses Gunicorn and `/api/health` as its health check. Do not expose Flask debug mode in production.
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
----
-
-Made with ❤️ for Journalism & Research
+## Notes on scores
+Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT scores are cosine-similarity based. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
