@@ -2,7 +2,7 @@ name: Tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, repair/deploy-readiness, feature/nlp-analytics-platform, fix/remove-document-analytics]
+    branches: [main, repair/deploy-readiness, feature/nlp-analytics-platform, fix/remove-document-analytics, feature/nlp-intelligence-foundation]
   pull_request:
     branches: [main]
 concurrency:
@@ -29,4 +29,4 @@ jobs:
       - name: Run browser end-to-end test
         run: pytest -q tests/test_browser_e2e.py
       - name: Compile Python
-        run: python -m compileall -q app.py model tests
+        run: python -m compileall -q app.py model persistence migrations tests
