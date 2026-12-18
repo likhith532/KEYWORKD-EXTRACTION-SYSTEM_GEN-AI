@@ -41,7 +41,7 @@ class KeywordExtractor:
         )
         self.rake = Rake(
             stopwords=set(ENGLISH_STOP_WORDS),
-            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\\s+", value.strip()),
+            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\s+", value.strip()),
             word_tokenizer=wordpunct_tokenize,
             max_length=int(rc.get("max_length", 3)),
             min_length=int(rc.get("min_length", 1)),
