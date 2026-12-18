@@ -1,6 +1,6 @@
 # Keyword Extraction System
 
-A Flask-based keyword extraction application for journalism and research. It preserves the project's four intended methods: **KeyBERT**, **YAKE**, **RAKE**, and a weighted **Ensemble**.
+A Flask-based keyword extraction application for journalism and research. It provides four memory-conscious methods: **KeyBERT-style TF-IDF/MMR**, **YAKE**, **RAKE**, and a weighted **Ensemble**.
 
 ## Features
 - Lightweight KeyBERT-style extraction using bounded TF-IDF candidate ranking and maximal marginal relevance (MMR), without PyTorch, Transformers, model downloads or GPU memory.
@@ -56,7 +56,7 @@ Returns a separate result list for each of the four methods.
 Health/readiness metadata and descriptions of the available algorithms.
 
 ## Training notebook
-The Colab notebook explores AG News and demonstrates the extraction approaches and benchmark flow. It is a research/training notebook, not a runtime prerequisite: the application loads the configured sentence-transformer model on the first KeyBERT request. The first KeyBERT request may take longer while model weights are downloaded and cached. The other algorithms do not require that transformer model.
+The Colab notebook explores AG News and demonstrates the extraction approaches and benchmark flow. It is a research/training notebook, not a runtime prerequisite. The deployed runtime does not download or load transformer weights; its KeyBERT-style option uses bounded local TF-IDF/MMR instead.
 
 ## Tests
 Install the dedicated test dependencies:
