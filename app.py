@@ -175,6 +175,31 @@ def parse_document():
         app.logger.exception("Document parsing failed")
         return jsonify({"success": False, "error": "Unable to read this document. It may be damaged or scanned."}), 400
 
+
+@app.post("/api/topics")
+def analyze_topics():
+    """Discover document topics using bounded Latent Dirichlet Allocation."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "error": "A JSON object is required."}), 400
+    text = data.get("text")
+    if not isinstance(text, str) or len(text.strip()) < 30:
+        return jsonify({"success": False, "error": "Provide at least 30 characters of text."}), 400
+    if len(text) > 50000:
+        return jsonify({"success": False, "error": "Text exceeds the 50,000 character limit."}), 413
+    try:
+        from model.topic_model import discover_topics
+        started = time.perf_counter()
+        result = discover_topics(text.strip(), data.get("num_topics", 5),
+                                 data.get("words_per_topic", 8))
+        result["processing_time"] = round(time.perf_counter() - started, 3)
+        return jsonify({"success": True, **result})
+    except (ValueError, TypeError) as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception:
+        app.logger.exception("Topic modeling failed")
+        return jsonify({"success": False, "error": "Topic modeling failed. Try a longer or more varied document."}), 500
+
 @app.errorhandler(413)
 def too_large(_error):
     return jsonify({"success":False,"error":"Request body is too large."}), 413
