@@ -2,7 +2,7 @@ name: Tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, repair/deploy-readiness]
+    branches: [main, repair/deploy-readiness, feature/nlp-analytics-platform]
   pull_request:
     branches: [main]
 concurrency:

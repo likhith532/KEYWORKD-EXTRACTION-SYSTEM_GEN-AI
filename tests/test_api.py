@@ -71,3 +71,72 @@ def test_extract_all_rejects_non_object_json(client):
 def test_extract_all_rejects_invalid_top_n(client):
     r=client.post("/api/extract/all",json={"text":"A sufficiently long article for keyword extraction.","top_n":31})
     assert r.status_code==400
+
+def test_compare_endpoint_returns_all_four_methods(client):
+    r = client.post("/api/compare", json={"text": "A sufficiently long article for keyword extraction.", "top_n": 5, "diversity": 0.5})
+    assert r.status_code == 200
+    assert set(r.json["results"]) == set(FakeExtractor.METHODS)
+    assert r.json["common_keywords"] == []
+    assert r.json["keyword_method_counts"] == {f"{method}-keyword": 1 for method in FakeExtractor.METHODS}
+    assert set(r.json["results"]) == set(FakeExtractor.METHODS)
+
+
+def test_document_parser_accepts_utf8_txt(client):
+    import io
+    r = client.post("/api/documents/parse", data={"file": (io.BytesIO(b"A sufficiently long UTF-8 article for keyword extraction."), "sample.txt")}, content_type="multipart/form-data")
+    assert r.status_code == 200
+    assert r.json["success"] is True
+    assert "keyword extraction" in r.json["text"]
+
+
+def test_document_parser_rejects_unsupported_file(client):
+    import io
+    r = client.post("/api/documents/parse", data={"file": (io.BytesIO(b"payload"), "sample.exe")}, content_type="multipart/form-data")
+    assert r.status_code == 400
+
+
+@pytest.mark.parametrize("payload", [None, [], {"text": "short"}, {"text": "A sufficiently long article for keyword extraction.", "top_n": 31}])
+def test_compare_rejects_invalid_payloads(client, payload):
+    r = client.post("/api/compare", json=payload)
+    assert r.status_code == 400
+    assert r.json["success"] is False
+
+def test_topic_endpoint_rejects_short_text(client):
+    r = client.post("/api/topics", json={"text": "too short"})
+    assert r.status_code == 400
+    assert r.json["success"] is False
+
+
+def test_topic_endpoint_discovers_topics(client):
+    text = ("Climate science studies global warming, carbon emissions and renewable energy. "
+            "Solar power and wind energy can reduce greenhouse gas emissions. "
+            "Hospitals provide patient care, medical diagnosis and public health services. "
+            "Doctors use clinical research and medical technology to improve patient outcomes. "
+            "Schools support student learning, teachers and educational development. "
+            "Digital learning platforms provide courses and classroom resources.")
+    r = client.post("/api/topics", json={"text": text, "num_topics": 3, "words_per_topic": 5})
+    assert r.status_code == 200
+    assert r.json["success"] is True
+    assert len(r.json["topics"]) >= 2
+    assert all(len(topic["keywords"]) == 5 for topic in r.json["topics"])
+
+
+@pytest.mark.parametrize("value", [2.5, True, "2.5", "02"])
+def test_topic_endpoint_rejects_non_integer_topic_count(client, value):
+    text = "Climate science studies global warming, carbon emissions and renewable energy. " * 3
+    response = client.post("/api/topics", json={"text": text, "num_topics": value})
+    assert response.status_code == 400
+    assert response.json["success"] is False
+
+
+def test_topic_model_splits_newline_separated_document_sections():
+    from model.topic_model import discover_topics
+    text = (
+        "Climate science studies global warming and renewable energy.\n"
+        "Solar power and wind energy reduce greenhouse gas emissions.\r\n"
+        "Hospitals provide patient care and medical diagnosis services.\n"
+        "Doctors use clinical research and medical technology for outcomes.\n"
+    )
+    result = discover_topics(text, num_topics=3, words_per_topic=5)
+    assert result["segments_analyzed"] == 4
+    assert len(result["topics"]) >= 2
