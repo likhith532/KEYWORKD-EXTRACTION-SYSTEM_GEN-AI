@@ -99,3 +99,20 @@ alembic history
 ```
 
 The initial migration is intended for a new, dedicated application database. Do not run its downgrade against a database containing unrelated data. Automated persistence/schema tests use in-memory SQLite and do not require Neon credentials. The production extraction endpoints remain independent of database availability.
+
+
+## Persistent NLP analytics (optional PostgreSQL)
+
+When `DATABASE_URL` is configured, successful single-method extraction and algorithm comparisons are saved as document + analysis records. Ranked keywords are stored separately; comparison outputs are also stored as versioned intelligence-result payloads. The dashboard reads history and statistics from PostgreSQL, and users can open/delete analyses and create/delete research collections. Collection membership is managed through the API.
+
+Without a valid and reachable database, the four extraction algorithms continue to run and the browser falls back to local history. A persistence failure is reported separately from extraction success; it does not silently claim that a record was saved to PostgreSQL.
+
+Persistence API:
+- `GET /api/persistence/status`
+- `GET /api/analyses?limit=50&method=yake&q=research`
+- `GET /api/analyses/{id}`, `DELETE /api/analyses/{id}`
+- `GET /api/collections`, `POST /api/collections`, `DELETE /api/collections/{id}`
+- `POST /api/collections/{id}/documents`
+- `DELETE /api/collections/{id}/documents/{document_id}`
+
+For real PostgreSQL verification, create a **dedicated Neon staging database** and add its connection string as the GitHub Actions repository secret `NEON_STAGING_DATABASE_URL`. The optional CI step runs `alembic upgrade head` and a write/read/cleanup smoke test against that staging database. Do not use a production connection string for this secret. No production database migration or Render environment change is performed by this branch.
