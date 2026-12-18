@@ -33,8 +33,8 @@ class KeywordExtractor:
 
         yc, rc = cfg.get("yake", {}), cfg.get("rake", {})
         kc = cfg.get("keybert", {})
-        self.max_candidates = max(30, min(300, int(kc.get("max_candidates", 240)))
-        self.max_features = max(100, min(5000, int(kc.get("max_features", 2500)))
+        self.max_candidates = max(30, min(300, int(kc.get("max_candidates", 240))))
+        self.max_features = max(100, min(5000, int(kc.get("max_features", 2500))))
         self.yake = Yake(lan=yc.get("language", "en"), n=int(yc.get("max_ngram", 3)),
                          dedupLim=float(yc.get("dedup_threshold", 0.7)),
                          dedupFunc="seqm", windowsSize=1, top=30)
