@@ -40,7 +40,7 @@ class KeywordExtractor:
                          dedupFunc="seqm", windowsSize=1, top=30)
         self.rake = Rake(
             stopwords=set(ENGLISH_STOP_WORDS),
-            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\\s+", value.strip()),
+            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\s+", value.strip()),
             word_tokenizer=wordpunct_tokenize,
             max_length=int(rc.get("max_length", 3)),
             min_length=int(rc.get("min_length", 1)),
@@ -56,7 +56,7 @@ class KeywordExtractor:
 
     @staticmethod
     def _sentences(text):
-        chunks = [part.strip() for part in re.split(r"(?<=[.!?])\\s+|[\\r\\n]+", text) if part.strip()]
+        chunks = [part.strip() for part in re.split(r"(?<=[.!?])\s+|[\r\n]+", text) if part.strip()]
         return chunks or [text]
 
     def extract_keybert(self, text, top_n=10, diversity=0.5):
@@ -64,7 +64,7 @@ class KeywordExtractor:
         sentences = self._sentences(text)
         vectorizer = TfidfVectorizer(
             stop_words="english", max_features=self.max_features, dtype="float32",
-            sublinear_tf=True, token_pattern=r"(?u)\\b[a-zA-Z][a-zA-Z0-9_-]+\\b",
+            sublinear_tf=True, token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z0-9_-]+\b",
         )
         try:
             vectorizer.fit_transform(sentences)
