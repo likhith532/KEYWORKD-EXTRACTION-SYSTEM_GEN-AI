@@ -1,0 +1,12 @@
+{
+  "name": "Keyword Extraction System",
+  "version": "1.0.0",
+  "domain": "Journalism/Research",
+  "models": {
+    "keybert": {"model_name": "all-MiniLM-L6-v2"},
+    "yake": {"language": "en", "max_ngram": 3, "dedup_threshold": 0.7},
+    "rake": {"language": "english", "max_length": 3, "min_length": 1},
+    "ensemble": {"weights": {"keybert": 0.5, "yake": 0.3, "rake": 0.2}}
+  },
+  "default_params": {"top_n": 10, "diversity": 0.5}
+}
