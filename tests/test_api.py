@@ -76,7 +76,7 @@ def test_compare_endpoint_returns_all_four_methods(client):
     r = client.post("/api/compare", json={"text": "A sufficiently long article for keyword extraction.", "top_n": 5, "diversity": 0.5})
     assert r.status_code == 200
     assert set(r.json["results"]) == set(FakeExtractor.METHODS)
-    assert r.json["common_keywords"] == ["ensemble-keyword", "keybert-keyword", "rake-keyword", "yake-keyword"] or isinstance(r.json["common_keywords"], list)
+    assert r.json["common_keywords"] == []\n    assert r.json["keyword_method_counts"] == {f"{method}-keyword": 1 for method in FakeExtractor.METHODS}\n    assert set(r.json["results"]) == set(FakeExtractor.METHODS)
 
 
 def test_document_parser_accepts_utf8_txt(client):
@@ -91,3 +91,10 @@ def test_document_parser_rejects_unsupported_file(client):
     import io
     r = client.post("/api/documents/parse", data={"file": (io.BytesIO(b"payload"), "sample.exe")}, content_type="multipart/form-data")
     assert r.status_code == 400
+
+
+@pytest.mark.parametrize("payload", [None, [], {"text": "short"}, {"text": "A sufficiently long article for keyword extraction.", "top_n": 31}])
+def test_compare_rejects_invalid_payloads(client, payload):
+    r = client.post("/api/compare", json=payload)
+    assert r.status_code == 400
+    assert r.json["success"] is False
