@@ -23,7 +23,8 @@ def test_real_statistical_extractors_return_keywords(extractor, method):
     assert all(0 <= float(score) <= 1 for _, score in rows)
 
 @pytest.mark.integration
-def test_real_ensemble_combines_statistical_extractors(extractor):
+@pytest.mark.keybert
+def test_real_ensemble_combines_all_three_extractors(extractor):
     rows = extractor.extract_ensemble(TEXT, top_n=8)
     assert rows
     assert len(rows) <= 8
