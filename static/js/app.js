@@ -37,7 +37,7 @@ async function compare(){const text=el("compare-text").value.trim(),top_n=Number
 el("compare-btn").addEventListener("click",compare);
 function renderDashboard(){
  const items=readHistory(),total=items.reduce((s,x)=>s+(x.keywords?.length||0),0),avg=items.length?items.reduce((s,x)=>s+Number(x.processing_time||0),0)/items.length:0;
- el("stat-analyses").textContent=items.length;el("stat-keywords").textContent=total;el("stat-documents").textContent=new Set(items.map(x=>x.title)).size;el("stat-time").textContent=items.length?avg.toFixed(2)+"s":"—";
+ el("stat-analyses").textContent=items.length;el("stat-keywords").textContent=total;el("stat-documents").textContent=new Set(items.map(x=>x.text)).size;el("stat-time").textContent=items.length?avg.toFixed(2)+"s":"—";
  const recent=el("dashboard-recent");recent.replaceChildren();recent.className=items.length?"recent-list":"recent-list empty-state";
  if(!items.length)recent.textContent="Your completed analyses will appear here.";
  items.slice(0,5).forEach(x=>{const row=document.createElement("div");row.className="recent-row";row.innerHTML="<div><b>"+esc(x.title)+"</b><small>"+esc(LABELS[x.method]||x.method)+" · "+fmtDate(x.created_at)+"</small></div><strong>"+(x.keywords?.length||0)+" terms</strong>";recent.append(row);});
@@ -54,7 +54,7 @@ function renderHistory(){
  body.querySelectorAll("[data-delete]").forEach(button=>button.addEventListener("click",()=>{writeHistory(readHistory().filter(x=>x.id!==button.dataset.delete));renderHistory();renderDashboard();}));
 }
 function renderAnalytics(){
- const items=readHistory(),selector=el("analytics-source"),selected=selector.value;selector.replaceChildren(new Option("Latest analysis","latest"));items.forEach((x,i)=>selector.add(new Option(x.title+" · "+fmtDate(x.created_at),String(i))));if(selected!=="latest"&&Number(selected)<items.length)selector.value=selected;
+ const items=readHistory(),selector=el("analytics-source"),selected=selector.value;el("topic-results").replaceChildren();el("topic-status").textContent="Select an analysis, then discover its topics.";selector.replaceChildren(new Option("Latest analysis","latest"));items.forEach((x,i)=>selector.add(new Option(x.title+" · "+fmtDate(x.created_at),String(i))));if(selected!=="latest"&&Number(selected)<items.length)selector.value=selected;
  const record=items[selector.value==="latest"?0:Number(selector.value)],cloud=el("word-cloud"),chart=el("frequency-chart"),table=el("analytics-table");cloud.replaceChildren();chart.replaceChildren();table.replaceChildren();
  if(!record){cloud.textContent="Run and save an analysis to generate a keyword cloud.";cloud.className="word-cloud empty-state";chart.textContent="Keyword frequency will appear here.";chart.className="frequency-list empty-state";table.innerHTML='<tr><td colspan="3" class="empty-state">No analysis selected.</td></tr>';el("analytics-meta").textContent="";return;}
  cloud.className="word-cloud";chart.className="frequency-list";const max=Math.max(1,...record.keywords.map(x=>Number(x.score)||0));
@@ -64,7 +64,7 @@ function renderAnalytics(){
   const bar=document.createElement("div");bar.className="frequency-row";bar.innerHTML="<span>"+esc(item.keyword)+"</span><div class='usage-track'><i style='width:"+Math.max(3,count/occurrenceMax*100)+"%'></i></div><b>"+count+"</b>";chart.append(bar);
  });el("analytics-meta").textContent=record.title+" · "+fmtDate(record.created_at);
 }
-["history-search","history-method"].forEach(id=>el(id).addEventListener("input",renderHistory));
+el("history-search").addEventListener("input",renderHistory);el("history-method").addEventListener("change",renderHistory);
 el("analytics-source").addEventListener("change",renderAnalytics);
 
 async function discoverTopics(){
