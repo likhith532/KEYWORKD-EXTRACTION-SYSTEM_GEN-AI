@@ -59,14 +59,24 @@ Health/readiness metadata and descriptions of the available algorithms.
 The Colab notebook explores AG News and demonstrates the extraction approaches and benchmark flow. It is a research/training notebook, not a runtime prerequisite: the application loads the configured sentence-transformer model on the first KeyBERT request. The first KeyBERT request may take longer while model weights are downloaded and cached. The other algorithms do not require that transformer model.
 
 ## Tests
+Install the dedicated test dependencies:
 ```bash
-pytest -q
-python -m compileall -q app.py model tests
+pip install -r requirements-test.txt
+python -m nltk.downloader punkt punkt_tab stopwords
+python -m playwright install --with-deps chromium
+pytest -q -m "not keybert"
+pytest -q tests/test_browser_e2e.py
 ```
-GitHub Actions runs these checks on pushes to the repair branch and pull requests to main.
+The separate KeyBERT CPU integration workflow downloads the real sentence-transformer model and runs the KeyBERT and full ensemble inference tests:
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+pytest -q tests/test_real_inference.py -m keybert
+```
+GitHub Actions runs the statistical integration tests, Chromium browser test, Python compilation, and the separate KeyBERT CPU integration workflow.
 
 ## Deployment
-The repository includes a Render Blueprint in `render.yaml`. Review its service plan and estimated cost in Render before applying it. The production server uses Gunicorn and `/api/health` as its health check. Do not expose Flask debug mode in production.
+The repository includes a Render Blueprint in `render.yaml`. It installs CPU-only PyTorch to avoid pulling CUDA-enabled packages into the web service. The Blueprint currently retains the legacy `starter` plan (512 MB RAM), which is not recommended for the transformer-backed KeyBERT model. Render currently lists the `1c-2g` plan (1 CPU, 2 GB RAM) at $25/month; verify current pricing and choose this plan only after approving the recurring cost. This configuration has not been applied and no service has been created. The production server uses Gunicorn and `/api/health` as its health check. Do not expose Flask debug mode in production.
 
 ## Notes on scores
 Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT scores are cosine-similarity based. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
