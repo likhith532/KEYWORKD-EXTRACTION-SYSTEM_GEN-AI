@@ -1,127 +1,125 @@
 """Memory-bounded keyword extraction for Render's 512 MiB Free instance.
 
-The KeyBERT option is a transparent local TF-IDF/MMR approximation. It deliberately
-avoids PyTorch, Transformers and downloaded embedding models. YAKE and RAKE remain
-independent extraction methods; Ensemble combines all three.
+The KeyBERT-style option uses sentence-aware TF-IDF phrase relevance and MMR.
+It is a lightweight local approximation, not transformer-backed KeyBERT; it
+avoids PyTorch, Transformers, model downloads and embedding-model memory costs.
 """
 import json
+import math
 import os
 import re
 import threading
+from collections import Counter, defaultdict
 from pathlib import Path
 
-# Prevent numerical libraries from creating large thread pools on small instances.
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-import numpy as np
 from nltk.tokenize import wordpunct_tokenize
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
 
 class KeywordExtractor:
     METHODS = ("keybert", "yake", "rake", "ensemble")
+
     def __init__(self, config_path=None):
         path = Path(config_path) if config_path else Path(__file__).with_name("config.json")
         self.config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         cfg = self.config.get("models", {})
-
         from yake import KeywordExtractor as Yake
         from rake_nltk import Rake
 
         yc, rc = cfg.get("yake", {}), cfg.get("rake", {})
         kc = cfg.get("keybert", {})
-        self.max_candidates = max(20, min(300, int(kc.get("max_candidates", 200))))
-        self.max_features = max(100, min(5000, int(kc.get("max_features", 2500))))
-        self.yake = Yake(
-            lan=yc.get("language", "en"),
-            n=int(yc.get("max_ngram", 3)),
-            dedupLim=float(yc.get("dedup_threshold", 0.7)),
-            dedupFunc="seqm",
-            windowsSize=1,
-            top=30,
-        )
+        self.max_candidates = max(30, min(300, int(kc.get("max_candidates", 240)))
+        self.max_features = max(100, min(5000, int(kc.get("max_features", 2500)))
+        self.yake = Yake(lan=yc.get("language", "en"), n=int(yc.get("max_ngram", 3)),
+                         dedupLim=float(yc.get("dedup_threshold", 0.7)),
+                         dedupFunc="seqm", windowsSize=1, top=30)
         self.rake = Rake(
             stopwords=set(ENGLISH_STOP_WORDS),
-            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\s+", value.strip()),
+            sentence_tokenizer=lambda value: re.split(r"(?<=[.!?])\\s+", value.strip()),
             word_tokenizer=wordpunct_tokenize,
             max_length=int(rc.get("max_length", 3)),
             min_length=int(rc.get("min_length", 1)),
         )
         self._rake_lock = threading.Lock()
         self._yake_lock = threading.Lock()
-        weights = cfg.get("ensemble", {}).get(
-            "weights", {"keybert": 0.5, "yake": 0.3, "rake": 0.2}
-        )
-        total = sum(max(0.0, float(weights.get(m, 0))) for m in self.METHODS[:3])
-        self.weights = (
-            {m: max(0.0, float(weights.get(m, 0))) / total for m in self.METHODS[:3]}
-            if total else {"keybert": 0.5, "yake": 0.3, "rake": 0.2}
-        )
+        weights = cfg.get("ensemble", {}).get("weights",
+                    {"keybert": 0.5, "yake": 0.3, "rake": 0.2})
+        raw = {m: max(0.0, float(weights.get(m, 0))) for m in self.METHODS[:3]}
+        total = sum(raw.values())
+        self.weights = ({m: value / total for m, value in raw.items()} if total else
+                        {"keybert": 0.5, "yake": 0.3, "rake": 0.2})
+
+    @staticmethod
+    def _sentences(text):
+        chunks = [part.strip() for part in re.split(r"(?<=[.!?])\\s+|[\\r\\n]+", text) if part.strip()]
+        return chunks or [text]
 
     def extract_keybert(self, text, top_n=10, diversity=0.5):
-        """Extract phrases with bounded TF-IDF relevance and MMR diversity.
-
-        This is a lightweight KeyBERT-style alternative, not transformer-backed
-        KeyBERT. Candidate and character-feature matrices are strictly bounded.
-        """
+        """Sentence-aware TF-IDF phrase ranking with lexical MMR diversity."""
+        sentences = self._sentences(text)
         vectorizer = TfidfVectorizer(
-            ngram_range=(1, 3),
-            stop_words="english",
-            max_features=self.max_features,
-            dtype=np.float32,
-            sublinear_tf=True,
+            stop_words="english", max_features=self.max_features, dtype="float32",
+            sublinear_tf=True, token_pattern=r"(?u)\\b[a-zA-Z][a-zA-Z0-9_-]+\\b",
         )
-        matrix = vectorizer.fit_transform([text])
-        terms = vectorizer.get_feature_names_out()
-        relevance = matrix.toarray().ravel().astype(np.float32)
-        if not len(terms):
+        try:
+            vectorizer.fit_transform(sentences)
+            idf = dict(zip(vectorizer.get_feature_names_out(), vectorizer.idf_))
+        except ValueError:
             return []
 
-        # Work only with the strongest bounded candidate set.
-        count = min(self.max_candidates, len(terms))
-        candidate_ids = np.argsort(relevance)[-count:][::-1]
-        candidates = [str(terms[i]) for i in candidate_ids]
-        scores = relevance[candidate_ids]
-        if len(candidates) == 1:
-            return [(candidates[0], round(float(scores[0]), 4))]
+        frequencies = Counter()
+        sentence_presence = defaultdict(set)
+        for sentence_index, sentence in enumerate(sentences):
+            words = [word.lower() for word in wordpunct_tokenize(sentence)
+                     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", word)
+                     and word.lower() not in ENGLISH_STOP_WORDS]
+            for size in (1, 2, 3):
+                for start in range(len(words) - size + 1):
+                    phrase = tuple(words[start:start + size])
+                    frequencies[phrase] += 1
+                    sentence_presence[phrase].add(sentence_index)
+        if not frequencies:
+            return []
 
-        char_vectorizer = TfidfVectorizer(
-            analyzer="char_wb", ngram_range=(2, 4), max_features=512,
-            dtype=np.float32, norm="l2",
-        )
-        candidate_matrix = char_vectorizer.fit_transform(candidates)
-        similarities = cosine_similarity(candidate_matrix).astype(np.float32)
-        selected, remaining = [], list(range(len(candidates)))
-        normalized = scores / (float(scores.max()) or 1.0)
-        limit = min(int(top_n), len(candidates))
+        ranked = []
+        for phrase, frequency in frequencies.items():
+            mean_idf = sum(float(idf.get(token, 1.0)) for token in phrase) / len(phrase)
+            spread = len(sentence_presence[phrase])
+            score = (mean_idf * (1.0 + 0.22 * (len(phrase) - 1))
+                     * (1.0 + 0.18 * math.log1p(frequency - 1))
+                     * (1.0 + 0.12 * math.log1p(spread - 1)))
+            ranked.append((" ".join(phrase), score, frozenset(phrase)))
+        ranked.sort(key=lambda row: (-row[1], row[0]))
+        ranked = ranked[:self.max_candidates]
+        if not ranked:
+            return []
+        maximum = ranked[0][1] or 1.0
+        normalized = [(term, score / maximum, words) for term, score, words in ranked]
 
-        while remaining and len(selected) < limit:
-            best_id, best_value = None, -float("inf")
-            for idx in remaining:
-                redundancy = max((float(similarities[idx, chosen]) for chosen in selected), default=0.0)
-                mmr = (1.0 - diversity) * float(normalized[idx]) - diversity * redundancy
-                if mmr > best_value:
-                    best_id, best_value = idx, mmr
-            selected.append(best_id)
-            remaining.remove(best_id)
-
-        return [
-            (candidates[i], round(float(normalized[i]), 4))
-            for i in selected
-        ]
+        selected, remaining = [], list(range(len(normalized)))
+        while remaining and len(selected) < min(int(top_n), len(normalized)):
+            best_index, best_score = None, -float("inf")
+            for index in remaining:
+                _, relevance, words = normalized[index]
+                redundancy = max(
+                    (len(words & normalized[chosen][2]) / max(1, len(words | normalized[chosen][2]))
+                     for chosen in selected), default=0.0)
+                mmr = (1.0 - diversity) * relevance - diversity * redundancy
+                if mmr > best_score:
+                    best_index, best_score = index, mmr
+            selected.append(best_index)
+            remaining.remove(best_index)
+        return [(normalized[i][0], round(float(normalized[i][1]), 4)) for i in selected]
 
     def extract_yake(self, text, top_n=10):
-        # YAKE native scores are lower-is-better; this monotonic transform is not a probability.
         with self._yake_lock:
             rows = self.yake.extract_keywords(text)[:top_n]
-        return [
-            (str(k), round(1 / (1 + max(0.0, float(v))), 4))
-            for k, v in rows
-        ]
+        return [(str(k), round(1 / (1 + max(0.0, float(v))), 4)) for k, v in rows]
 
     def extract_rake(self, text, top_n=10):
         with self._rake_lock:
@@ -135,21 +133,15 @@ class KeywordExtractor:
     def extract_ensemble(self, text, top_n=10, diversity=0.5):
         combined = {}
         for method, weight in self.weights.items():
-            rows = (
-                self.extract_keybert(text, top_n * 2, diversity)
-                if method == "keybert"
-                else self.extract_yake(text, top_n * 2)
-                if method == "yake"
-                else self.extract_rake(text, top_n * 2)
-            )
+            rows = (self.extract_keybert(text, top_n * 2, diversity) if method == "keybert"
+                    else self.extract_yake(text, top_n * 2) if method == "yake"
+                    else self.extract_rake(text, top_n * 2))
             for term, score in rows:
                 key = term.casefold().strip()
                 if key:
                     combined[key] = combined.get(key, 0.0) + weight * max(0.0, min(1.0, score))
-        return [
-            (key, round(value, 4))
-            for key, value in sorted(combined.items(), key=lambda item: item[1], reverse=True)[:top_n]
-        ]
+        return [(key, round(value, 4)) for key, value in
+                sorted(combined.items(), key=lambda item: (-item[1], item[0]))[:top_n]]
 
     def extract(self, text, method="ensemble", top_n=10, diversity=0.5):
         if not isinstance(text, str) or not text.strip():
