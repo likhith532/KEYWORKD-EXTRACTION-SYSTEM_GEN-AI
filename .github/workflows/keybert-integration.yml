@@ -18,8 +18,8 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install application dependencies
-        run: pip install -r requirements.txt
+      - name: Install application and test dependencies
+        run: pip install -r requirements.txt pytest
       - name: Install NLTK data
         run: python -m nltk.downloader punkt punkt_tab stopwords
       - name: Run real lightweight inference for all methods
