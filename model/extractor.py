@@ -24,8 +24,6 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 class KeywordExtractor:
     METHODS = ("keybert", "yake", "rake", "ensemble")
-    MAX_CANDIDATES = 200
-
     def __init__(self, config_path=None):
         path = Path(config_path) if config_path else Path(__file__).with_name("config.json")
         self.config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -35,6 +33,9 @@ class KeywordExtractor:
         from rake_nltk import Rake
 
         yc, rc = cfg.get("yake", {}), cfg.get("rake", {})
+        kc = cfg.get("keybert", {})
+        self.max_candidates = max(20, min(300, int(kc.get("max_candidates", 200))))
+        self.max_features = max(100, min(5000, int(kc.get("max_features", 2500))))
         self.yake = Yake(
             lan=yc.get("language", "en"),
             n=int(yc.get("max_ngram", 3)),
@@ -70,7 +71,7 @@ class KeywordExtractor:
         vectorizer = TfidfVectorizer(
             ngram_range=(1, 3),
             stop_words="english",
-            max_features=2500,
+            max_features=self.max_features,
             dtype=np.float32,
             sublinear_tf=True,
         )
@@ -81,7 +82,7 @@ class KeywordExtractor:
             return []
 
         # Work only with the strongest bounded candidate set.
-        count = min(self.MAX_CANDIDATES, len(terms))
+        count = min(self.max_candidates, len(terms))
         candidate_ids = np.argsort(relevance)[-count:][::-1]
         candidates = [str(terms[i]) for i in candidate_ids]
         scores = relevance[candidate_ids]
