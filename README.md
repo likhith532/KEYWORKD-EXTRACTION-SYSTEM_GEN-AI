@@ -3,7 +3,7 @@
 A Flask-based keyword extraction application for journalism and research. It preserves the project's four intended methods: **KeyBERT**, **YAKE**, **RAKE**, and a weighted **Ensemble**.
 
 ## Features
-- Semantic keyword extraction with KeyBERT and the all-MiniLM-L6-v2 sentence-transformer.
+- Lightweight KeyBERT-style extraction using bounded TF-IDF candidate ranking and maximal marginal relevance (MMR), without PyTorch, Transformers, model downloads or GPU memory.
 - Statistical extraction with YAKE.
 - Phrase extraction with RAKE.
 - Weighted ensemble that combines the three algorithms.
@@ -64,19 +64,13 @@ Install the dedicated test dependencies:
 pip install -r requirements-test.txt
 python -m nltk.downloader punkt punkt_tab stopwords
 python -m playwright install --with-deps chromium
-pytest -q -m "not keybert"
+pytest -q
 pytest -q tests/test_browser_e2e.py
 ```
-The separate KeyBERT CPU integration workflow downloads the real sentence-transformer model and runs the KeyBERT and full ensemble inference tests:
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
-pytest -q tests/test_real_inference.py -m keybert
-```
-GitHub Actions runs the statistical integration tests, Chromium browser test, Python compilation, and the separate KeyBERT CPU integration workflow.
+GitHub Actions runs real lightweight inference tests for all four methods, the Chromium browser test, Python compilation, and checks that PyTorch and Transformers are absent from the runtime environment.
 
 ## Deployment
-The repository includes a Render Blueprint in `render.yaml`. It installs CPU-only PyTorch to avoid pulling CUDA-enabled packages into the web service and configures the `1c-2g` plan (1 CPU, 2 GB RAM). Render currently lists this plan at $25/month for compute; workspace fees, usage, taxes, and pricing changes may affect the total. The 512 MB Starter plan is not recommended for this transformer-backed application. The Blueprint has not been applied and no Keyword Extraction service has been created. Review the current [Render compute plans](https://render.com/docs/compute-plans) and [pricing](https://render.com/pricing) before approving deployment. The production server uses Gunicorn and `/api/health` as its health check. Do not expose Flask debug mode in production.
+The Render Blueprint targets the Free plan, with one Gunicorn worker, two threads, bounded candidate features and no transformer runtime. The application is designed to reduce memory pressure on the 512 MiB instance; actual peak memory must still be measured on the live service. The production server uses Gunicorn and `/api/health` as its health check. Do not expose Flask debug mode in production.
 
 ## Notes on scores
-Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT scores are cosine-similarity based. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
+Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT-style scores are normalized TF-IDF relevance values selected with MMR diversity. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
