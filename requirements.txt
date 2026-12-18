@@ -6,4 +6,6 @@ nltk>=3.8.1,<4.0
 scikit-learn>=1.4,<2.0
 numpy>=1.24,<3.0
 gunicorn>=21.2,<24.0
-
+SQLAlchemy>=2.0,<3.0
+alembic>=1.14,<2.0
+psycopg[binary]>=3.2,<4.0

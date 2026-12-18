@@ -75,3 +75,27 @@ The Render Blueprint targets the Free plan, with one Gunicorn worker, two thread
 ## Notes on scores
 Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT-style scores are normalized sentence-aware phrase relevance values selected with token-overlap MMR diversity. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
 
+
+
+## Optional PostgreSQL persistence (feature branch)
+
+Basic keyword extraction remains available when `DATABASE_URL` is absent or PostgreSQL is temporarily unavailable. The database is only used by persistence-backed features; extraction routes do not open a database connection.
+
+The persistence foundation uses SQLAlchemy 2.x, psycopg 3 and Alembic. It defines documents, analyses, ranked keywords, research collections, collection membership, and versioned intelligence-result records. Foreign keys use explicit cascade behavior and common history/search columns are indexed. The single-worker Render Free deployment is configured for a one-connection pool with no overflow and short connection/pool timeouts.
+
+Set `DATABASE_URL` in the local environment or Render environment settings using the Neon connection string (do not commit credentials). The connection URL is normalized to the installed psycopg 3 driver and TLS is required when no `sslmode` is specified.
+
+Run the initial schema migration only after setting the database URL:
+
+```bash
+alembic upgrade head
+```
+
+To inspect migration status:
+
+```bash
+alembic current
+alembic history
+```
+
+The initial migration is intended for a new, dedicated application database. Do not run its downgrade against a database containing unrelated data. Automated persistence/schema tests use in-memory SQLite and do not require Neon credentials. The production extraction endpoints remain independent of database availability.
