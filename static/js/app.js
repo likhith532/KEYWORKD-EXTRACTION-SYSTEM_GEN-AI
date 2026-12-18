@@ -1,4 +1,6 @@
-const el=id=>document.getElementById(id),input=el('source-text'),button=el('extract-btn');let last=[];
+const el=id=>document.getElementById(id),input=el('source-text'),button=el('extract-btn'),diversity=el('diversity');let last=[];
+const updateDiversityValue=()=>{el('diversity-value').textContent=Number(diversity.value).toFixed(2);};
+diversity.addEventListener('input',updateDiversityValue);updateDiversityValue();
 const sample='The Federal Reserve announced a significant interest rate decision as policymakers continue to assess inflation and economic growth. Financial markets reacted to the announcement, while economists discussed its potential impact on consumer spending, housing demand, employment and business investment.';
 input.addEventListener('input',()=>el('char-count').textContent=input.value.length+' characters');
 el('sample-btn').addEventListener('click',()=>{input.value=sample;input.dispatchEvent(new Event('input'));});
