@@ -76,11 +76,13 @@ class KeywordExtractor:
         sentence_presence = defaultdict(set)
         for sentence_index, sentence in enumerate(sentences):
             words = [word.lower() for word in wordpunct_tokenize(sentence)
-                     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", word)
-                     and word.lower() not in ENGLISH_STOP_WORDS]
+                     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", word)]
             for size in (1, 2, 3):
                 for start in range(len(words) - size + 1):
                     phrase = tuple(words[start:start + size])
+                    # Keep phrases contiguous in the source; never bridge across stopwords.
+                    if any(token in ENGLISH_STOP_WORDS for token in phrase):
+                        continue
                     frequencies[phrase] += 1
                     sentence_presence[phrase].add(sentence_index)
         if not frequencies:
