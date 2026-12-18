@@ -32,7 +32,7 @@ def test_real_ensemble_combines_all_three_extractors(extractor):
 
 @pytest.mark.integration
 @pytest.mark.keybert
-def test_real_keybert_cpu_inference(extractor):
+def test_lightweight_keybert_style_inference(extractor):
     rows = extractor.extract(TEXT, method="keybert", top_n=5, diversity=0.5)
     assert rows, "KeyBERT returned no keywords"
     assert len(rows) <= 5
