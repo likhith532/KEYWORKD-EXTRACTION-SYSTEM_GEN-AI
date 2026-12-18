@@ -1,0 +1,32 @@
+name: Tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, repair/deploy-readiness]
+  pull_request:
+    branches: [main]
+concurrency:
+  group: keyword-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install test and browser dependencies
+        run: pip install -r requirements-test.txt
+      - name: Install NLTK data
+        run: python -m nltk.downloader punkt punkt_tab stopwords
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run unit and real YAKE/RAKE integration tests
+        run: pytest -q -m "not keybert"
+      - name: Run browser end-to-end test
+        run: pytest -q tests/test_browser_e2e.py
+      - name: Compile Python
+        run: python -m compileall -q app.py model tests

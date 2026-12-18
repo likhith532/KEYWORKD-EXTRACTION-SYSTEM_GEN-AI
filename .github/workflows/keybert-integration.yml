@@ -1,0 +1,28 @@
+name: Lightweight inference integration
+on:
+  push:
+    branches: [repair/deploy-readiness]
+    paths:
+      - "model/**"
+      - "tests/test_real_inference.py"
+      - "requirements.txt"
+      - ".github/workflows/keybert-integration.yml"
+  workflow_dispatch:
+jobs:
+  lightweight-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application and test dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Install NLTK data
+        run: python -m nltk.downloader punkt punkt_tab stopwords
+      - name: Run real lightweight inference for all methods
+        run: pytest -q tests/test_real_inference.py
+      - name: Verify heavyweight ML packages are absent
+        run: python -c "import importlib.util; assert importlib.util.find_spec('torch') is None; assert importlib.util.find_spec('transformers') is None"

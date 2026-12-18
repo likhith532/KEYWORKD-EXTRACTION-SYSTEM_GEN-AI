@@ -1,211 +1,116 @@
-"""
-Keyword Extraction System - Flask Backend
-Domain: Journalism/Research
-Models: KeyBERT, YAKE, RAKE, Ensemble
-"""
-
-from flask import Flask, request, jsonify, render_template, send_from_directory
-from flask_cors import CORS
+"""Flask application for the Journalism and Research Keyword Extraction System."""
 import os
-import json
 import time
-
-# Import the extractor module
+import math
+from flask import Flask, jsonify, render_template, request
+from flask_cors import CORS
 from model.extractor import KeywordExtractor
 
-app = Flask(__name__, 
-            static_folder='static',
-            template_folder='templates')
-CORS(app)
+app = Flask(__name__, static_folder="static", template_folder="templates")
+app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH", 1_048_576))
+# Same-origin UI is the default; configure CORS_ORIGINS only for an external client.
+if os.getenv('CORS_ORIGINS'):
+    CORS(app, origins=[v.strip() for v in os.getenv('CORS_ORIGINS','').split(',') if v.strip()])
+_extractor = None
+_extractor_lock = __import__("threading").Lock()
 
-# Initialize the keyword extractor
-print("🔄 Loading Keyword Extraction Models...")
-extractor = KeywordExtractor(config_path='model/config.json')
-print("✅ Models loaded successfully!")
+def get_extractor():
+    global _extractor
+    if _extractor is None:
+        with _extractor_lock:
+            if _extractor is None:
+                _extractor = KeywordExtractor(config_path=os.path.join(os.path.dirname(__file__), "model", "config.json"))
+    return _extractor
 
+def validate_payload(data, max_top_n=50):
+    if not isinstance(data, dict):
+        return None, ("A JSON object is required.", 400)
+    text = data.get("text")
+    if not isinstance(text, str) or len(text.strip()) < 10:
+        return None, ("Please provide text containing at least 10 characters.", 400)
+    if len(text) > 50_000:
+        return None, ("Text exceeds the 50,000 character limit.", 413)
+    method = data.get("method", "ensemble")
+    if not isinstance(method, str) or method.lower() not in KeywordExtractor.METHODS:
+        return None, ("Invalid method. Choose keybert, yake, rake, or ensemble.", 400)
+    raw_top_n = data.get("top_n", 10)
+    raw_diversity = data.get("diversity", 0.5)
+    try:
+        if isinstance(raw_top_n, bool):
+            raise ValueError
+        top_n = int(raw_top_n)
+        if isinstance(raw_top_n, float) and not raw_top_n.is_integer():
+            raise ValueError
+        if isinstance(raw_top_n, str) and str(top_n) != raw_top_n.strip():
+            raise ValueError
+        diversity = float(raw_diversity)
+        if not math.isfinite(diversity):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        return None, ("top_n must be an integer and diversity must be a finite number.", 400)
+    if not 1 <= top_n <= max_top_n:
+        return None, (f"top_n must be between 1 and {max_top_n}.", 400)
+    if not 0 <= diversity <= 1:
+        return None, ("diversity must be between 0 and 1.", 400)
+    return {"text": text.strip(), "method": method.lower(), "top_n": top_n, "diversity": diversity}, None
 
-@app.route('/')
+@app.get("/")
 def index():
-    """Serve the main frontend page"""
-    return render_template('index.html')
+    return render_template("index.html")
 
-
-@app.route('/api/health', methods=['GET'])
+@app.get("/api/health")
 def health_check():
-    """Health check endpoint"""
-    return jsonify({
-        'status': 'healthy',
-        'message': 'Keyword Extraction API is running',
-        'models': ['keybert', 'yake', 'rake', 'ensemble']
-    })
+    return jsonify({"status": "healthy", "message": "Keyword Extraction API is running",
+                    "models": list(KeywordExtractor.METHODS)})
 
+@app.get("/api/models")
+def models_info():
+    return jsonify({"models": [
+        {"id":"keybert","name":"KeyBERT","description":"Lightweight TF-IDF and maximal marginal relevance (MMR) ranking; no transformer download","best_for":"Fast local phrase ranking with diversity control","speed":"Fast"},
+        {"id":"yake","name":"YAKE","description":"Statistical keyword extraction","best_for":"Fast extraction without a neural model","speed":"Very fast"},
+        {"id":"rake","name":"RAKE","description":"Graph-based phrase extraction","best_for":"Multi-word keyphrases","speed":"Fast"},
+        {"id":"ensemble","name":"Ensemble","description":"Weighted combination of lightweight TF-IDF/MMR, YAKE and RAKE","best_for":"Combined keyword coverage","speed":"Fast"}
+    ]})
 
-@app.route('/api/extract', methods=['POST'])
+@app.post("/api/extract")
 def extract_keywords():
-    """
-    Extract keywords from text
-    
-    Request JSON:
-    {
-        "text": "Your text here...",
-        "method": "ensemble",  // Options: keybert, yake, rake, ensemble
-        "top_n": 10,
-        "diversity": 0.5  // For KeyBERT only
-    }
-    
-    Response JSON:
-    {
-        "success": true,
-        "method": "ensemble",
-        "keywords": [
-            {"keyword": "example", "score": 0.95},
-            ...
-        ],
-        "processing_time": 0.5
-    }
-    """
+    payload, error = validate_payload(request.get_json(silent=True))
+    if error:
+        return jsonify({"success":False,"error":error[0]}), error[1]
     try:
-        data = request.get_json()
-        
-        if not data or 'text' not in data:
-            return jsonify({
-                'success': False,
-                'error': 'No text provided'
-            }), 400
-        
-        text = data['text'].strip()
-        if len(text) < 10:
-            return jsonify({
-                'success': False,
-                'error': 'Text too short. Please provide at least 10 characters.'
-            }), 400
-        
-        method = data.get('method', 'ensemble').lower()
-        top_n = min(int(data.get('top_n', 10)), 50)  # Cap at 50
-        diversity = float(data.get('diversity', 0.5))
-        
-        # Validate method
-        valid_methods = ['keybert', 'yake', 'rake', 'ensemble']
-        if method not in valid_methods:
-            method = 'ensemble'
-        
-        # Extract keywords
-        start_time = time.time()
-        
-        if method == 'yake':
-            keywords = extractor.extract(text, top_n=top_n)
-        elif method == 'keybert':
-            keywords = extractor.extract(text, top_n=top_n)
-        elif method == 'rake':
-            keywords = extractor.extract(text, top_n=top_n)
-        else:  # ensemble
-            keywords = extractor.extract(text, top_n=top_n)
-        
-        processing_time = round(time.time() - start_time, 3)
-        
-        # Format response
-        formatted_keywords = [
-            {'keyword': kw, 'score': score} 
-            for kw, score in keywords
-        ]
-        
-        return jsonify({
-            'success': True,
-            'method': method,
-            'keywords': formatted_keywords,
-            'count': len(formatted_keywords),
-            'processing_time': processing_time
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+        start = time.perf_counter()
+        rows = get_extractor().extract(payload["text"], payload["method"], payload["top_n"], payload["diversity"])
+        keywords = [{"keyword":word,"score":score} for word,score in rows]
+        return jsonify({"success":True,"method":payload["method"],"keywords":keywords,
+                        "count":len(keywords),"processing_time":round(time.perf_counter()-start,3)})
+    except Exception:
+        app.logger.exception("Keyword extraction failed")
+        return jsonify({"success":False,"error":"Keyword extraction failed. Please try again or choose another method."}), 500
 
-
-@app.route('/api/extract/all', methods=['POST'])
+@app.post("/api/extract/all")
 def extract_all_methods():
-    """
-    Extract keywords using all methods for comparison
-    
-    Request JSON:
-    {
-        "text": "Your text here...",
-        "top_n": 10
-    }
-    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success":False,"error":"A JSON object is required."}), 400
+    payload, error = validate_payload({**data,"method":"ensemble"}, max_top_n=30)
+    if error:
+        return jsonify({"success":False,"error":error[0]}), error[1]
     try:
-        data = request.get_json()
-        
-        if not data or 'text' not in data:
-            return jsonify({
-                'success': False,
-                'error': 'No text provided'
-            }), 400
-        
-        text = data['text'].strip()
-        top_n = min(int(data.get('top_n', 10)), 30)
-        
-        start_time = time.time()
-        
-        results = {
-            'yake': [{'keyword': kw, 'score': score} for kw, score in extractor.extract(text, top_n=top_n)],
-        }
-        
-        processing_time = round(time.time() - start_time, 3)
-        
-        return jsonify({
-            'success': True,
-            'results': results,
-            'processing_time': processing_time
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+        start = time.perf_counter()
+        raw = get_extractor().extract_all(payload["text"],payload["top_n"],payload["diversity"])
+        results = {method:[{"keyword":word,"score":score} for word,score in rows] for method,rows in raw.items()}
+        return jsonify({"success":True,"results":results,"processing_time":round(time.perf_counter()-start,3)})
+    except Exception:
+        app.logger.exception("All-method extraction failed")
+        return jsonify({"success":False,"error":"Keyword extraction failed. Please try again."}), 500
 
-
-@app.route('/api/models', methods=['GET'])
-def get_models_info():
-    """Get information about available models"""
-    return jsonify({
-        'models': [
-            {
-                'id': 'yake',
-                'name': 'YAKE',
-                'description': 'Statistical keyword extraction - Lightweight & Fast',
-                'best_for': 'Fast extraction, no GPU needed',
-                'speed': 'Very Fast'
-            }
-        ]
-    })
-
+@app.errorhandler(413)
+def too_large(_error):
+    return jsonify({"success":False,"error":"Request body is too large."}), 413
 
 @app.errorhandler(404)
-def not_found(e):
-    return jsonify({'error': 'Endpoint not found'}), 404
+def not_found(_error):
+    return jsonify({"success":False,"error":"Endpoint not found."}), 404
 
-
-@app.errorhandler(500)
-def server_error(e):
-    return jsonify({'error': 'Internal server error'}), 500
-
-
-if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
-    debug = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
-    
-    print(f"""
-    ╔══════════════════════════════════════════════════════════╗
-    ║     🔑 Keyword Extraction System - Backend Server        ║
-    ╠══════════════════════════════════════════════════════════╣
-    ║  🌐 Running on: http://localhost:{port}                    ║
-    ║  📚 Domain: Journalism/Research                          ║
-    ║  🤖 Models: KeyBERT, YAKE, RAKE, Ensemble               ║
-    ╚══════════════════════════════════════════════════════════╝
-    """)
-    
-    app.run(host='0.0.0.0', port=port, debug=debug)
+if __name__ == "__main__":
+    app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)),debug=os.getenv("FLASK_DEBUG","false").lower()=="true")
