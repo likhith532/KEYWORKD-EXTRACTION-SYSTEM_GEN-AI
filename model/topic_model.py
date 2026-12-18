@@ -16,13 +16,14 @@ def discover_topics(text, num_topics=5, words_per_topic=8):
     if not 3 <= int(words_per_topic) <= 15:
         raise ValueError("words_per_topic must be between 3 and 15.")
 
-    # Split on paragraphs/sentences; each chunk is one LDA document.
     chunks = [part.strip() for part in re.split(r"(?<=[.!?])\\s+|[\\r\\n]+", text)
               if len(part.strip()) >= 12]
     if len(chunks) < 2:
         chunks = [text.strip()]
-    vectorizer = CountVectorizer(stop_words="english", max_features=1200,
-                                 min_df=1, max_df=1.0, token_pattern=r"(?u)\\b[a-zA-Z][a-zA-Z0-9_-]+\\b")
+    vectorizer = CountVectorizer(
+        stop_words="english", max_features=1200, min_df=1, max_df=1.0,
+        token_pattern=r"(?u)\\b[a-zA-Z][a-zA-Z0-9_-]+\\b"
+    )
     matrix = vectorizer.fit_transform(chunks)
     terms = vectorizer.get_feature_names_out()
     if len(terms) < 3:
