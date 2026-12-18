@@ -18,6 +18,7 @@ def test_browser_extract_and_copy_with_yake():
             page = context.new_page()
             page.goto(f"http://127.0.0.1:{server.server_port}", wait_until="networkidle")
             assert page.title() == "Keyword Extraction System"
+            page.locator('[data-view="analyze"]').click()
             page.locator("#source-text").fill(
                 "The central bank reviewed inflation, interest rates, consumer prices, "
                 "employment, housing demand and economic growth. Financial markets "
