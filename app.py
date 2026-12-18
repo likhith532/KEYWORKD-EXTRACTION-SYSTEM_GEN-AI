@@ -12,11 +12,14 @@ app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH", 1_048_576
 if os.getenv('CORS_ORIGINS'):
     CORS(app, origins=[v.strip() for v in os.getenv('CORS_ORIGINS','').split(',') if v.strip()])
 _extractor = None
+_extractor_lock = __import__("threading").Lock()
 
 def get_extractor():
     global _extractor
     if _extractor is None:
-        _extractor = KeywordExtractor(config_path=os.path.join(os.path.dirname(__file__), "model", "config.json"))
+        with _extractor_lock:
+            if _extractor is None:
+                _extractor = KeywordExtractor(config_path=os.path.join(os.path.dirname(__file__), "model", "config.json"))
     return _extractor
 
 def validate_payload(data, max_top_n=50):
