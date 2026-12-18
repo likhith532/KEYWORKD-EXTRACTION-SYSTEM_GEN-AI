@@ -37,3 +37,16 @@ def test_rake_method(extractor):
 def test_invalid_method_rejected(extractor):
     with pytest.raises(ValueError):
         extractor[0].extract("Enough text to run the validation test.", "invalid")
+
+
+def test_keybert_style_extraction_is_lightweight_and_bounded(extractor):
+    obj, _, _ = extractor
+    rows = obj.extract("Central bank policy affects inflation and employment. Economic growth, housing demand and consumer spending remain important.", method="keybert", top_n=5, diversity=0.5)
+    assert rows and len(rows) <= 5
+    assert all(0 <= score <= 1 for _, score in rows)
+
+
+def test_ensemble_runs_with_lightweight_backend(extractor):
+    obj, _, _ = extractor
+    rows = obj.extract("Central bank policy affects inflation and employment. Economic growth, housing demand and consumer spending remain important.", method="ensemble", top_n=5, diversity=0.5)
+    assert rows and len(rows) <= 5
