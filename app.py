@@ -207,7 +207,7 @@ def compare_algorithms():
         flat = [{"keyword": row["keyword"], "score": row["score"]}
                 for method_rows in results.values() for row in method_rows]
         analysis_id = _persist_analysis(text=payload["text"], method="comparison",
-            top_n=payload["top_n"], diversity=payload["diversity"], keywords=[],
+            top_n=payload["top_n"], diversity=payload["diversity"], keywords=flat[:payload["top_n"]],
             elapsed=elapsed, title="Algorithm comparison", results={"results": results,
             "common_keywords": common, "keyword_method_counts": counts},
             intelligence={"kind": "comparison", "payload": {"results": results,
