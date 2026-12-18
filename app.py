@@ -157,11 +157,11 @@ def parse_document():
             reader = PdfReader(io.BytesIO(raw), strict=True)
             if len(reader.pages) > 100:
                 return jsonify({"success": False, "error": "PDFs are limited to 100 pages."}), 413
-            text = "\\n".join((page.extract_text() or "") for page in reader.pages)
+            text = "\n".join((page.extract_text() or "") for page in reader.pages)
         else:
             from docx import Document
             document = Document(io.BytesIO(raw))
-            text = "\\n".join(paragraph.text for paragraph in document.paragraphs)
+            text = "\n".join(paragraph.text for paragraph in document.paragraphs)
         text = text.strip()
         if len(text) < 10:
             return jsonify({"success": False, "error": "Could not extract at least 10 characters of text from this file."}), 400
