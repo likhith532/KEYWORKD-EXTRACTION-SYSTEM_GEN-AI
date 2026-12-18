@@ -3,7 +3,7 @@
 A Flask-based keyword extraction application for journalism and research. It provides four memory-conscious methods: **KeyBERT-style TF-IDF/MMR**, **YAKE**, **RAKE**, and a weighted **Ensemble**.
 
 ## Features
-- Lightweight KeyBERT-style extraction using bounded TF-IDF candidate ranking and maximal marginal relevance (MMR), without PyTorch, Transformers, model downloads or GPU memory.
+- Lightweight KeyBERT-style extraction using sentence-aware TF-IDF phrase relevance, phrase-frequency and sentence-spread signals, and token-overlap maximal marginal relevance (MMR). It avoids PyTorch, Transformers, model downloads and GPU memory; it is explicitly a lightweight approximation, not the original transformer-backed KeyBERT.
 - Statistical extraction with YAKE.
 - Phrase extraction with RAKE.
 - Weighted ensemble that combines the three algorithms.
@@ -73,4 +73,4 @@ GitHub Actions runs real lightweight inference tests for all four methods, the C
 The Render Blueprint targets the Free plan, with one Gunicorn worker, two threads, bounded candidate features and no transformer runtime. The application is designed to reduce memory pressure on the 512 MiB instance; actual peak memory must still be measured on the live service. The production server uses Gunicorn and `/api/health` as its health check. Do not expose Flask debug mode in production.
 
 ## Notes on scores
-Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT-style scores are normalized TF-IDF relevance values selected with MMR diversity. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
+Scores are ranking/display values, not calibrated probabilities. YAKE's native lower-is-better score is transformed monotonically for display; RAKE scores are normalized within the current document; KeyBERT-style scores are normalized sentence-aware phrase relevance values selected with token-overlap MMR diversity. Cross-method ensemble weights are a heuristic and should be evaluated against labelled data before making accuracy claims.
