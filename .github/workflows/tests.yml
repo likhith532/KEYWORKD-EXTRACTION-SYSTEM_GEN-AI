@@ -29,11 +29,14 @@ jobs:
       - name: Run browser end-to-end test
         run: pytest -q tests/test_browser_e2e.py
       - name: Verify Neon staging migration and PostgreSQL round trip
-        if: ${{ secrets.NEON_STAGING_DATABASE_URL != '' }}
         env:
           DATABASE_URL: ${{ secrets.NEON_STAGING_DATABASE_URL }}
         run: |
-          alembic upgrade head
-          pytest -q tests/test_postgres_staging.py
+          if [ -n "$DATABASE_URL" ]; then
+            alembic upgrade head
+            pytest -q tests/test_postgres_staging.py
+          else
+            echo "NEON_STAGING_DATABASE_URL is not configured; live PostgreSQL verification is skipped."
+          fi
       - name: Compile Python
         run: python -m compileall -q app.py model persistence migrations tests
