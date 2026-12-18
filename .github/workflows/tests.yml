@@ -4,6 +4,9 @@ on:
     branches: [main, repair/deploy-readiness]
   pull_request:
     branches: [main]
+concurrency:
+  group: keyword-tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
