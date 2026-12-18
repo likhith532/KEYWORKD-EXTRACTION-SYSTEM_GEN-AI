@@ -20,7 +20,7 @@ def save_analysis(session: Session, *, text: str, method: str, top_n: int,
                   title: str = "Untitled document", source_type: str = "text",
                   source_url: str | None = None, results: dict | None = None,
                   intelligence: dict | None = None) -> Analysis:
-    if not isinstance(text, str) or not text.strip() or len(text) > 50_000:
+    if not isinstance(text, str) or len(text.strip()) < 10 or len(text) > 50_000:
         raise ValueError("Document text must contain 1–50,000 characters.")
     if method not in {"keybert", "yake", "rake", "ensemble", "comparison"}:
         raise ValueError("Unsupported analysis method.")
@@ -132,6 +132,7 @@ def remove_document_from_collection(session: Session, collection_id: int, docume
     if link is None:
         return False
     session.delete(link)
+    session.flush()
     return True
 
 
