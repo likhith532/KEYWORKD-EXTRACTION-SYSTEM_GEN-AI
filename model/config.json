@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "domain": "Journalism/Research",
   "models": {
-    "keybert": {"model_name": "paraphrase-MiniLM-L3-v2"},
+    "keybert": {"backend": "tfidf_mmr", "max_candidates": 200, "max_features": 2500},
     "yake": {"language": "en", "max_ngram": 3, "dedup_threshold": 0.7},
     "rake": {"language": "english", "max_length": 3, "min_length": 1},
     "ensemble": {"weights": {"keybert": 0.5, "yake": 0.3, "rake": 0.2}}
