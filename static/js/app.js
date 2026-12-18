@@ -65,7 +65,8 @@ function renderAnalytics(){
  });el("analytics-meta").textContent=record.title+" · "+fmtDate(record.created_at);
 }
 ["history-search","history-method"].forEach(id=>el(id).addEventListener("input",renderHistory));
-el("analytics-source").addEventListener("change",renderAnalytics);\n
+el("analytics-source").addEventListener("change",renderAnalytics);
+
 async function discoverTopics(){
  const items=readHistory(),selector=el("analytics-source"),record=items[selector.value==="latest"?0:Number(selector.value)];
  if(!record){el("topic-status").textContent="Run or select a saved analysis first.";return;}
