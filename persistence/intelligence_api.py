@@ -171,7 +171,7 @@ def keyword_trends():
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         with session_scope() as session:
             rows = session.execute(
-                select(func.date(Analysis.created_at), func.count(Analysis.id),
+                select(func.date(Analysis.created_at), func.count(func.distinct(Analysis.id)),
                        func.count(Keyword.id), func.count(func.distinct(Analysis.document_id)))
                 .outerjoin(Keyword, Keyword.analysis_id == Analysis.id)
                 .where(Analysis.created_at >= cutoff)
