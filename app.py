@@ -9,9 +9,11 @@ from document_ingestion import DocumentIngestionError, extract_document
 from flask_cors import CORS
 from model.extractor import KeywordExtractor
 from persistence.collections_api import collections_bp
+from persistence.intelligence_api import intelligence_bp
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.register_blueprint(collections_bp)
+app.register_blueprint(intelligence_bp)
 app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH", 2 * 1024 * 1024))
 # Same-origin UI is the default; configure CORS_ORIGINS only for an external client.
 if os.getenv('CORS_ORIGINS'):
