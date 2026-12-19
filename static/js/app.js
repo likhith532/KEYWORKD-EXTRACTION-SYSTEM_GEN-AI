@@ -9,7 +9,7 @@ const readHistory=()=>{try{const value=JSON.parse(localStorage.getItem(HISTORY_K
 const writeHistory=items=>{try{localStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(0,100)));}catch{el("status").textContent="Results generated, but browser storage is full; export or remove old history."; }};
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtDate=value=>new Date(value).toLocaleString();
-function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav-item").forEach(v=>v.classList.toggle("active",v.dataset.view===name));const titles={dashboard:"Dashboard",analyze:"New analysis",compare:"Compare algorithms",history:"Analysis history"};el("page-title").textContent=titles[name]||"Dashboard";if(name==="dashboard")renderDashboard();if(name==="history")renderHistory();}
+function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav-item").forEach(v=>v.classList.toggle("active",v.dataset.view===name));const titles={dashboard:"Dashboard",analyze:"New analysis",compare:"Compare algorithms",history:"Analysis history",library:"Research library"};el("page-title").textContent=titles[name]||"Dashboard";if(name==="dashboard")renderDashboard();if(name==="history")renderHistory();if(name==="library")renderLibrary();}
 document.querySelectorAll("[data-view]").forEach(node=>node.addEventListener("click",()=>showView(node.dataset.view)));
 function syncCounts(){el("char-count").textContent=input.value.length.toLocaleString()+" / 50,000";}
 input.addEventListener("input",syncCounts);
@@ -49,11 +49,38 @@ async function runExtraction(){
 extractButton.addEventListener("click",runExtraction);
 diversity.addEventListener("input",()=>el("diversity-value").textContent=Number(diversity.value).toFixed(2));
 el("top-n").addEventListener("input",()=>el("top-n-value").textContent=el("top-n").value);
-el("copy-btn").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(last.map(x=>x.keyword+"\t"+x.score).join("
-"));el("copy-btn").textContent="Copied!";}catch{el("copy-btn").textContent="Copy unavailable";}});
+el("copy-btn").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(last.map(x=>x.keyword+"\t"+x.score).join("\n"));el("copy-btn").textContent="Copied!";}catch{el("copy-btn").textContent="Copy unavailable";}});
 async function compare(){const text=el("compare-text").value.trim(),top_n=Number(el("compare-top-n").value),diversity=Number(el("compare-diversity").value);if(text.length<10){el("compare-status").textContent="Enter at least 10 characters.";return;}if(!Number.isFinite(diversity)||diversity<0||diversity>1){el("compare-status").textContent="Diversity must be between 0 and 1.";return;}const button=el("compare-btn");button.disabled=true;el("compare-status").textContent="Running all four methods...";try{const response=await fetch("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,top_n,diversity})});const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||"Comparison failed.");const grid=el("comparison-results");grid.replaceChildren();for(const method of METHODS){const rows=data.results[method]||[];const card=document.createElement("article");card.className="panel compare-card";const title=document.createElement("h3");title.textContent=LABELS[method];card.append(title);rows.forEach((row,index)=>{const line=document.createElement("div");line.className="compare-row";line.innerHTML="<span>"+(index+1)+". "+esc(row.keyword)+"</span><b>"+Number(row.score).toFixed(3)+"</b>";card.append(line);});grid.append(card);}const common=document.createElement("article");common.className="panel common-card";common.innerHTML="<h3>Keywords shared by all four methods</h3>"+((data.common_keywords||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join("")||'<span class="muted">No exact shared keywords in the returned top results.</span>');grid.append(common);el("compare-status").textContent="Comparison complete · "+data.processing_time+" seconds total."; }catch(error){el("compare-status").textContent=error.message;}finally{button.disabled=false;}}
 el("compare-btn").addEventListener("click",compare);
-function renderDashboard(){
+
+async function renderLibrary(){
+ const body=el("library-table"),status=el("library-status");
+ body.replaceChildren();status.textContent="Loading saved documents...";
+ try{
+  const response=await fetch("/api/documents?limit=100");const data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.error||"Could not load the Research Library.");
+  if(!data.enabled){status.textContent="Connect DATABASE_URL to enable the persistent Research Library.";body.innerHTML='<tr><td colspan="6" class="empty-state">Persistent storage is not configured.</td></tr>';return;}
+  status.textContent=data.documents.length+" saved documents";
+  if(!data.documents.length){body.innerHTML='<tr><td colspan="6" class="empty-state">Upload a TXT, PDF or DOCX document to get started.</td></tr>';return;}
+  data.documents.forEach(doc=>{
+   const tr=document.createElement("tr");
+   tr.innerHTML="<td>"+esc(doc.title)+"</td><td>"+esc((doc.source_type||"").toUpperCase())+"</td><td>"+Number(doc.character_count||0).toLocaleString()+"</td><td>"+Number(doc.analysis_count||0)+"</td><td>"+(doc.latest_analysis_version?"v"+doc.latest_analysis_version:"—")+"</td><td><button class='text-button' data-analyze-document='"+doc.document_id+"'>Analyze</button></td>";
+   body.append(tr);
+  });
+  body.querySelectorAll("[data-analyze-document]").forEach(button=>button.addEventListener("click",async()=>{
+   button.disabled=true;status.textContent="Running Ensemble analysis...";
+   try{
+    const response=await fetch("/api/documents/"+button.dataset.analyzeDocument+"/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({method:"ensemble",top_n:Number(el("top-n").value),diversity:Number(diversity.value)})});
+    const result=await response.json();if(!response.ok||!result.success)throw new Error(result.error||"Analysis failed.");
+    const analysis=result.analysis;input.value=analysis.text||"";syncCounts();last=analysis.keywords||[];renderKeywords(last);el("results-section").hidden=false;
+    el("results-meta").textContent=last.length+" keywords · Ensemble · "+Number(analysis.processing_time_ms||0)/1000+"s · version "+analysis.analysis_version;
+    el("status").textContent="Saved analysis version "+analysis.analysis_version+" for "+analysis.title;
+    showView("analyze");renderLibrary();
+   }catch(error){status.textContent=error.message;button.disabled=false;}
+  }));
+ }catch(error){status.textContent=error.message;body.innerHTML='<tr><td colspan="6" class="empty-state">Research Library is temporarily unavailable.</td></tr>';}
+}
+\nfunction renderDashboard(){
  const items=readHistory(),total=items.reduce((s,x)=>s+(x.keywords?.length||0),0),avg=items.length?items.reduce((s,x)=>s+Number(x.processing_time||0),0)/items.length:0;
  el("stat-analyses").textContent=items.length;el("stat-keywords").textContent=total;el("stat-documents").textContent=new Set(items.map(x=>x.text)).size;el("stat-time").textContent=items.length?avg.toFixed(2)+"s":"—";
  const recent=el("dashboard-recent");recent.replaceChildren();recent.className=items.length?"recent-list":"recent-list empty-state";
