@@ -171,7 +171,10 @@ def test_persistent_document_versions_restore_and_insights_in_browser(monkeypatc
             page.get_by_text("Saved analysis version 1", exact=False).wait_for()
 
             page.locator('.nav-item[data-view="dashboard"]').click()
-            page.get_by_text("Live database metrics", exact=False).wait_for()
+            page.wait_for_function(
+                "() => document.querySelector('#insight-documents')?.textContent === '2' "
+                "&& document.querySelector('#insight-analyses')?.textContent === '4'"
+            )
             assert page.locator("#insight-documents").inner_text() == "2"
             assert page.locator("#insight-analyses").inner_text() == "4"
             assert page.locator("#insight-top-keywords").get_by_text("shared research").count() == 1
