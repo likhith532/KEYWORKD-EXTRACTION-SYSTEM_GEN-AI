@@ -146,7 +146,7 @@ def test_persistent_document_versions_restore_and_insights_in_browser(monkeypatc
             assert page.locator(".version-row").count() == 2
             page.locator("#compare-versions-btn").click()
             page.get_by_text("Added 1", exact=False).wait_for()
-            page.get_by_text("renewable energy", exact=False).wait_for()
+            page.locator("#version-diff").get_by_text("renewable energy", exact=False).wait_for()
 
             page.locator(".version-row button").nth(1).click()
             page.wait_for_function("document.querySelectorAll('.version-row').length === 3")
