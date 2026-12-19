@@ -92,7 +92,8 @@ async function renderLibrary(){
   }));
  }catch(error){status.textContent=error.message;body.innerHTML='<tr><td colspan="6" class="empty-state">Research Library is temporarily unavailable.</td></tr>';}
 }
-\nfunction renderDashboard(){
+
+function renderDashboard(){
  const items=readHistory(),total=items.reduce((s,x)=>s+(x.keywords?.length||0),0),avg=items.length?items.reduce((s,x)=>s+Number(x.processing_time||0),0)/items.length:0;
  el("stat-analyses").textContent=items.length;el("stat-keywords").textContent=total;el("stat-documents").textContent=new Set(items.map(x=>x.text)).size;el("stat-time").textContent=items.length?avg.toFixed(2)+"s":"—";
  const recent=el("dashboard-recent");recent.replaceChildren();recent.className=items.length?"recent-list":"recent-list empty-state";
