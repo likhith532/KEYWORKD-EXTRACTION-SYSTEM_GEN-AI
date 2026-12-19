@@ -40,7 +40,7 @@ def test_save_and_read_analysis_with_keywords():
             "Language Processing", "Information Retrieval"
         ]
         assert analysis.keywords[0].normalized_keyword == "language processing"
-        assert analysis.results_json == {"engine_version": "existing"}
+        assert analysis.results_json == {"engine_version": "existing", "analysis_version": 1}
         assert len(list_recent_analyses(session, 10)) == 1
 
     engine.dispose()
