@@ -3,6 +3,7 @@ import os
 import time
 import math
 from flask import Flask, jsonify, render_template, request
+from pathlib import Path
 from werkzeug.utils import secure_filename
 from document_ingestion import DocumentIngestionError, extract_document
 from flask_cors import CORS
@@ -207,6 +208,57 @@ def persistent_analysis_detail(analysis_id):
     except Exception:
         app.logger.exception("Persistent analysis lookup failed")
         return jsonify({"success": False, "error": "Persistent analysis is temporarily unavailable."}), 503
+
+
+@app.post("/api/documents")
+def upload_persistent_document():
+    """Extract and persist a bounded TXT, PDF or DOCX upload."""
+    if not os.getenv("DATABASE_URL", "").strip():
+        return jsonify({"success": False, "error": "Persistent storage is not configured."}), 503
+    uploaded = request.files.get("file")
+    if uploaded is None:
+        return jsonify({"success": False, "error": "Choose a document file to upload."}), 400
+    original_name = (uploaded.filename or "").strip()
+    safe_name = secure_filename(original_name)
+    if not safe_name:
+        return jsonify({"success": False, "error": "The uploaded filename is invalid."}), 400
+    try:
+        payload = uploaded.read(2 * 1024 * 1024 + 1)
+        content, source_type, metadata = extract_document(safe_name, payload)
+        metadata["original_filename"] = Path(original_name).name[:255]
+        from persistence.database import session_scope
+        from persistence.repository import save_document, serialize_document
+        with session_scope() as session:
+            document, created = save_document(
+                session, title=Path(safe_name).stem[:255] or "Untitled document",
+                source_type=source_type, content=content, metadata=metadata,
+            )
+            result = serialize_document(document)
+        return jsonify({"success": True, "created": created, "document": result}), (201 if created else 200)
+    except DocumentIngestionError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception:
+        app.logger.exception("Document upload persistence failed")
+        return jsonify({"success": False, "error": "Document upload could not be saved. Please retry."}), 503
+
+
+@app.get("/api/documents/<int:document_id>")
+def persistent_document_detail(document_id):
+    """Return a stored document and its extracted text for the editor."""
+    if not os.getenv("DATABASE_URL", "").strip():
+        return jsonify({"success": False, "error": "Persistent storage is not configured."}), 503
+    try:
+        from persistence.database import session_scope
+        from persistence.repository import get_document, serialize_document
+        with session_scope() as session:
+            document = get_document(session, document_id)
+            if document is None:
+                return jsonify({"success": False, "error": "Document not found."}), 404
+            result = serialize_document(document, include_content=True)
+            return jsonify({"success": True, "document": result})
+    except Exception:
+        app.logger.exception("Persistent document detail unavailable")
+        return jsonify({"success": False, "error": "Document details are temporarily unavailable."}), 503
 
 
 @app.get("/api/documents")
