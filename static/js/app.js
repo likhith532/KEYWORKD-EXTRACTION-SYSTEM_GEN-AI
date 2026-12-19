@@ -14,7 +14,24 @@ document.querySelectorAll("[data-view]").forEach(node=>node.addEventListener("cl
 function syncCounts(){el("char-count").textContent=input.value.length.toLocaleString()+" / 50,000";}
 input.addEventListener("input",syncCounts);
 const sample="Artificial intelligence is transforming modern education by providing personalized learning experiences for students. AI-powered learning platforms analyze student performance, identify knowledge gaps, and recommend suitable study materials. Teachers can use artificial intelligence tools to automate routine tasks, evaluate student progress, and improve classroom engagement. Machine learning and natural language processing are helping educational institutions develop intelligent tutoring systems. However, schools must also address data privacy, algorithmic bias, and responsible AI usage. The future of education depends on combining innovative technology with human creativity, critical thinking, and effective teaching practices.";
-el("sample-btn").addEventListener("click",()=>{input.value=sample;syncCounts();});
+el("sample-btn").addEventListener("click",()=>{input.value=sample;syncCounts();});\n
+el("upload-document-btn").addEventListener("click",async()=>{
+ const file=el("document-file").files[0];
+ if(!file){el("upload-status").textContent="Choose a TXT, PDF or DOCX file first.";return;}
+ const button=el("upload-document-btn");button.disabled=true;el("upload-status").textContent="Extracting and saving document...";
+ try{
+  const form=new FormData();form.append("file",file);
+  const response=await fetch("/api/documents",{method:"POST",body:form});
+  const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||"Upload failed.");
+  const detailResponse=await fetch("/api/documents/"+data.document.document_id);
+  const detail=await detailResponse.json();if(!detailResponse.ok||!detail.success)throw new Error(detail.error||"Document saved, but its text could not be loaded.");
+  input.value=detail.document.text||"";syncCounts();
+  el("upload-status").textContent=(data.created?"Document saved to Research Library. ":"Existing document found. ")+data.document.character_count.toLocaleString()+" characters extracted.";
+  el("status").textContent="Document ready. Choose an algorithm and run keyword extraction.";
+ }catch(error){el("upload-status").textContent=error.message;}
+ finally{button.disabled=false;}
+});
+
 function selectedMethod(){return document.querySelector('input[name="method"]:checked').value;}
 function renderKeywords(rows){el("keyword-list").replaceChildren(...rows.map(item=>{const chip=document.createElement("div");chip.className="keyword";const term=document.createElement("strong");term.textContent=item.keyword;const score=document.createElement("span");score.textContent=Number(item.score).toFixed(3);chip.append(term,score);return chip;}));}
 function saveAnalysis(record){const items=readHistory();items.unshift(record);writeHistory(items);renderDashboard();}
