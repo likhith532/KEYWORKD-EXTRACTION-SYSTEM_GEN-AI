@@ -14,6 +14,28 @@ if os.getenv('CORS_ORIGINS'):
 _extractor = None
 _extractor_lock = __import__("threading").Lock()
 
+def _persist_analysis(text, method, top_n, diversity, keywords, processing_time, results=None):
+    """Persist only when configured; database outages never break extraction."""
+    if not os.getenv("DATABASE_URL", "").strip():
+        return {"enabled": False, "saved": False, "reason": "database_not_configured"}
+    try:
+        from persistence.database import session_scope
+        from persistence.repository import save_analysis
+        with session_scope() as session:
+            saved = save_analysis(
+                session, text=text, method=method, top_n=top_n, diversity=diversity,
+                keywords=keywords, processing_time_ms=max(0, int(processing_time * 1000)),
+                title="Text analysis", source_type="text", results=results or {},
+            )
+            return {"enabled": True, "saved": True, "document_id": saved.document_id,
+                    "analysis_id": saved.id,
+                    "analysis_version": (saved.results_json or {}).get("analysis_version", 1)}
+    except Exception:
+        app.logger.exception("Optional analysis persistence failed")
+        return {"enabled": True, "saved": False, "reason": "database_unavailable"}
+
+
+
 def get_extractor():
     global _extractor
     if _extractor is None:
@@ -80,9 +102,13 @@ def extract_keywords():
     try:
         start = time.perf_counter()
         rows = get_extractor().extract(payload["text"], payload["method"], payload["top_n"], payload["diversity"])
+        elapsed = round(time.perf_counter()-start, 3)
         keywords = [{"keyword":word,"score":score} for word,score in rows]
+        persistence = _persist_analysis(payload["text"], payload["method"], payload["top_n"],
+                                        payload["diversity"], keywords, elapsed)
         return jsonify({"success":True,"method":payload["method"],"keywords":keywords,
-                        "count":len(keywords),"processing_time":round(time.perf_counter()-start,3)})
+                        "count":len(keywords),"processing_time":elapsed,
+                        "persistence":persistence})
     except Exception:
         app.logger.exception("Keyword extraction failed")
         return jsonify({"success":False,"error":"Keyword extraction failed. Please try again or choose another method."}), 500
@@ -99,7 +125,12 @@ def extract_all_methods():
         start = time.perf_counter()
         raw = get_extractor().extract_all(payload["text"],payload["top_n"],payload["diversity"])
         results = {method:[{"keyword":word,"score":score} for word,score in rows] for method,rows in raw.items()}
-        return jsonify({"success":True,"results":results,"processing_time":round(time.perf_counter()-start,3)})
+        elapsed = round(time.perf_counter()-start, 3)
+        persistence = _persist_analysis(payload["text"], "ensemble", payload["top_n"],
+                                        payload["diversity"], results.get("ensemble", []), elapsed,
+                                        results={"algorithm_results": results})
+        return jsonify({"success":True,"results":results,"processing_time":elapsed,
+                        "persistence":persistence})
     except Exception:
         app.logger.exception("All-method extraction failed")
         return jsonify({"success":False,"error":"Keyword extraction failed. Please try again."}), 500
@@ -126,12 +157,82 @@ def compare_algorithms():
             for row in rows:
                 key = row["keyword"].casefold()
                 counts[key] = counts.get(key, 0) + 1
+        elapsed = round(time.perf_counter() - start, 3)
+        persistence = _persist_analysis(payload["text"], "ensemble", payload["top_n"],
+                                        payload["diversity"], results.get("ensemble", []), elapsed,
+                                        results={"algorithm_results": results,
+                                                 "common_keywords": common,
+                                                 "keyword_method_counts": counts})
         return jsonify({"success": True, "results": results, "common_keywords": common,
-                        "keyword_method_counts": counts,
-                        "processing_time": round(time.perf_counter() - start, 3)})
+                        "keyword_method_counts": counts, "processing_time": elapsed,
+                        "persistence": persistence})
     except Exception:
         app.logger.exception("Algorithm comparison failed")
         return jsonify({"success": False, "error": "Comparison failed. Please try again."}), 500
+
+
+
+@app.get("/api/analyses")
+def persistent_analysis_history():
+    if not os.getenv("DATABASE_URL", "").strip():
+        return jsonify({"success": True, "enabled": False, "analyses": []})
+    try:
+        from persistence.database import session_scope
+        from persistence.repository import list_recent_analyses, serialize_analysis
+        with session_scope() as session:
+            rows = list_recent_analyses(session, request.args.get("limit", 50))
+            return jsonify({"success": True, "enabled": True,
+                            "analyses": [serialize_analysis(row) for row in rows]})
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "limit must be an integer."}), 400
+    except Exception:
+        app.logger.exception("Persistent analysis history unavailable")
+        return jsonify({"success": False, "error": "Persistent history is temporarily unavailable."}), 503
+
+
+@app.get("/api/analyses/<int:analysis_id>")
+def persistent_analysis_detail(analysis_id):
+    if not os.getenv("DATABASE_URL", "").strip():
+        return jsonify({"success": False, "error": "Persistent storage is not configured."}), 503
+    try:
+        from persistence.database import session_scope
+        from persistence.repository import get_analysis, serialize_analysis
+        with session_scope() as session:
+            row = get_analysis(session, analysis_id)
+            if row is None:
+                return jsonify({"success": False, "error": "Analysis not found."}), 404
+            return jsonify({"success": True, "analysis": serialize_analysis(row)})
+    except Exception:
+        app.logger.exception("Persistent analysis lookup failed")
+        return jsonify({"success": False, "error": "Persistent analysis is temporarily unavailable."}), 503
+
+
+@app.get("/api/documents")
+def persistent_document_library():
+    if not os.getenv("DATABASE_URL", "").strip():
+        return jsonify({"success": True, "enabled": False, "documents": []})
+    try:
+        from persistence.database import session_scope
+        from persistence.repository import list_documents, list_document_analyses
+        with session_scope() as session:
+            documents = list_documents(session, request.args.get("limit", 50))
+            payload = []
+            for document in documents:
+                analyses = list_document_analyses(session, document.id)
+                payload.append({
+                    "document_id": document.id, "title": document.title,
+                    "source_type": document.source_type, "source_url": document.source_url,
+                    "created_at": document.created_at.isoformat() if document.created_at else None,
+                    "analysis_count": len(analyses),
+                    "latest_analysis_id": analyses[0].id if analyses else None,
+                    "latest_analysis_version": (analyses[0].results_json or {}).get("analysis_version", 1) if analyses else None,
+                })
+            return jsonify({"success": True, "enabled": True, "documents": payload})
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "limit must be an integer."}), 400
+    except Exception:
+        app.logger.exception("Persistent document library unavailable")
+        return jsonify({"success": False, "error": "Persistent document library is temporarily unavailable."}), 503
 
 
 @app.errorhandler(413)
