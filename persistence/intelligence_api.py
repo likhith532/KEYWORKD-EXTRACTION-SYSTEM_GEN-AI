@@ -29,7 +29,7 @@ def document_versions(document_id):
                 return _error("Document not found.", 404)
             rows = session.scalars(
                 select(Analysis).where(Analysis.document_id == document_id)
-                .order_by(Analysis.created_at.desc(), Analysis.id.desc())
+                .order_by(Analysis.version_number.desc(), Analysis.id.desc())
             ).all()
             return jsonify({"success": True, "document_id": document_id,
                             "versions": [serialize_analysis(row) for row in rows]})
@@ -89,18 +89,22 @@ def restore_document_version(document_id, analysis_id):
         from persistence.models import Analysis, Document, IntelligenceResult, Keyword
         from sqlalchemy import func
         with session_scope() as session:
-            document = session.get(Document, document_id)
+            document = session.scalar(
+                select(Document).where(Document.id == document_id).with_for_update()
+            )
             source = session.get(Analysis, analysis_id)
             if document is None or source is None or source.document_id != document_id:
                 return _error("Analysis version was not found for this document.", 404)
             current_version = session.scalar(
-                select(func.count(Analysis.id)).where(Analysis.document_id == document_id)
+                select(func.max(Analysis.version_number)).where(Analysis.document_id == document_id)
             ) or 0
+            next_version = int(current_version) + 1
             restored = Analysis(
-                document_id=document_id, method=source.method, top_n=source.top_n,
+                document_id=document_id, version_number=next_version,
+                method=source.method, top_n=source.top_n,
                 diversity=source.diversity, processing_time_ms=0, status="restored",
                 results_json={**(source.results_json or {}),
-                              "analysis_version": int(current_version) + 1,
+                              "analysis_version": next_version,
                               "restored_from_analysis_id": source.id,
                               "restore_type": "historical_snapshot"},
             )
@@ -116,7 +120,7 @@ def restore_document_version(document_id, analysis_id):
                 payload={"source_analysis_id": source.id, "new_analysis_id": restored.id},
             ))
             payload = {"analysis_id": restored.id, "document_id": document_id,
-                       "analysis_version": int(current_version) + 1,
+                       "analysis_version": next_version,
                        "restored_from_analysis_id": source.id,
                        "method": restored.method,
                        "keywords": [{"keyword": row.keyword, "score": row.score, "rank": row.rank}
@@ -134,7 +138,10 @@ def cross_document_keywords():
         limit = max(1, min(int(request.args.get("limit", 20)), 100))
         from persistence.database import session_scope
         from persistence.models import Analysis, Keyword
-        latest = (select(func.max(Analysis.id).label("analysis_id"))
+        latest = (select(
+                      Analysis.document_id.label("document_id"),
+                      func.max(Analysis.version_number).label("version_number"),
+                  )
                   .where(Analysis.document_id.is_not(None))
                   .group_by(Analysis.document_id).subquery())
         with session_scope() as session:
@@ -143,7 +150,8 @@ def cross_document_keywords():
                        func.count(Keyword.id), func.count(func.distinct(Analysis.document_id)),
                        func.avg(Keyword.score))
                 .join(Analysis, Analysis.id == Keyword.analysis_id)
-                .join(latest, latest.c.analysis_id == Analysis.id)
+                .join(latest, (latest.c.document_id == Analysis.document_id)
+                      & (latest.c.version_number == Analysis.version_number))
                 .group_by(Keyword.normalized_keyword)
                 .order_by(func.count(func.distinct(Analysis.document_id)).desc(),
                           func.count(Keyword.id).desc(), Keyword.normalized_keyword.asc())

@@ -64,6 +64,8 @@ def test_version_list_compare_and_restore_are_immutable(intelligence_client):
     history = client.get(f"/api/documents/{document_id}/versions")
     assert history.status_code == 200
     assert [v["id"] for v in history.json["versions"]] == [second_id, first_id]
+    assert [v["analysis_version"] for v in history.json["versions"]] == [2, 1]
+    assert all("text" not in v for v in history.json["versions"])
 
     comparison = client.get(
         f"/api/documents/{document_id}/versions/compare?from={first_id}&to={second_id}"
@@ -77,6 +79,10 @@ def test_version_list_compare_and_restore_are_immutable(intelligence_client):
     restored = client.post(f"/api/documents/{document_id}/versions/{first_id}/restore")
     assert restored.status_code == 201
     assert restored.json["restored"]["analysis_version"] == 3
+    from persistence.models import Analysis
+    with Session() as session:
+        restored_row = session.get(Analysis, restored.json["restored"]["analysis_id"])
+        assert restored_row.version_number == 3
     assert restored.json["restored"]["restored_from_analysis_id"] == first_id
     assert [k["keyword"] for k in restored.json["restored"]["keywords"]] == [
         "climate policy", "renewable energy"

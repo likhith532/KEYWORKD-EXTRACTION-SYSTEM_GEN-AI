@@ -70,7 +70,7 @@ def test_neon_persistent_document_version_and_intelligence_workflow(monkeypatch)
             revision = connection.exec_driver_sql(
                 "SELECT version_num FROM alembic_version"
             ).scalar_one()
-            assert revision == "0001_initial_persistence"
+            assert revision == "0002_analysis_version_number"
 
         first_content = (
             f"{token} Climate adaptation research explores renewable infrastructure, "
@@ -101,6 +101,7 @@ def test_neon_persistent_document_version_and_intelligence_workflow(monkeypatch)
         assert second_analysis.status_code == 201, second_analysis.get_json()
         version_2 = second_analysis.get_json()["analysis"]
         assert version_2["analysis_version"] == 2
+        assert version_2["version_number"] == 2
 
         history = client.get(f"/api/documents/{doc_a_id}/versions")
         assert history.status_code == 200, history.get_json()

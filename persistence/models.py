@@ -36,6 +36,7 @@ class Document(Base):
 class Analysis(Base):
     __tablename__ = "analyses"
     __table_args__ = (
+        UniqueConstraint("document_id", "version_number", name="uq_analyses_document_version"),
         Index("ix_analyses_created_at", "created_at"),
         Index("ix_analyses_method_created", "method", "created_at"),
         Index("ix_analyses_document_id", "document_id"),
@@ -43,6 +44,7 @@ class Analysis(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     method: Mapped[str] = mapped_column(String(20), nullable=False)
     top_n: Mapped[int] = mapped_column(Integer, nullable=False)
     diversity: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)

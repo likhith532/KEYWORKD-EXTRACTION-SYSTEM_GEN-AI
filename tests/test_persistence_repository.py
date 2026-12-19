@@ -84,8 +84,12 @@ def test_repeated_analysis_reuses_document_and_increments_version():
         first = get_analysis(session, first_id)
         second = get_analysis(session, second_id)
         assert first.document_id == document_id == second.document_id
+        assert first.version_number == 1
+        assert second.version_number == 2
         assert serialize_analysis(first)["analysis_version"] == 1
         assert serialize_analysis(second)["analysis_version"] == 2
+        assert "text" not in serialize_analysis(first)
+        assert serialize_analysis(first)["character_count"] == len(sample)
         assert len(list_recent_analyses(session, 10)) == 2
     engine.dispose()
 

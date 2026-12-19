@@ -307,8 +307,8 @@ def analyze_persistent_document(document_id):
         diversity = float(data.get("diversity", 0.5))
     except (TypeError, ValueError):
         return jsonify({"success": False, "error": "top_n and diversity must be numeric."}), 400
-    if top_n < 1 or top_n > 30 or not 0 <= diversity <= 1:
-        return jsonify({"success": False, "error": "top_n must be 1–30 and diversity must be between 0 and 1."}), 400
+    if top_n < 1 or top_n > 50 or not 0 <= diversity <= 1:
+        return jsonify({"success": False, "error": "top_n must be 1–50 and diversity must be between 0 and 1."}), 400
     if not os.getenv("DATABASE_URL", "").strip():
         return jsonify({"success": False, "error": "Persistent storage is not configured."}), 503
     try:

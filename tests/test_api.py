@@ -210,6 +210,28 @@ def test_document_upload_rejects_unsupported_files(client, monkeypatch):
     assert "TXT, PDF or DOCX" in response.json["error"]
 
 
+def test_document_analysis_accepts_frontend_maximum_of_50_keywords(client, monkeypatch):
+    from io import BytesIO
+    engine = install_sqlite_persistence(monkeypatch)
+    try:
+        upload = client.post(
+            "/api/documents",
+            data={"file": (BytesIO(b"Research on language processing and information retrieval."), "research.txt")},
+            content_type="multipart/form-data",
+        )
+        assert upload.status_code == 201
+        document_id = upload.json["document"]["document_id"]
+        response = client.post(
+            f"/api/documents/{document_id}/analyze",
+            json={"method": "rake", "top_n": 50, "diversity": 0.5},
+        )
+        assert response.status_code == 201
+        assert response.json["analysis"]["top_n"] == 50
+        assert response.json["analysis"]["analysis_version"] == 1
+    finally:
+        engine.dispose()
+
+
 def test_document_detail_requires_database_and_reports_missing_document(client, monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert client.get("/api/documents/1").status_code == 503
