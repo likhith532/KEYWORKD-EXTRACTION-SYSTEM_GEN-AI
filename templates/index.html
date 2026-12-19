@@ -15,7 +15,7 @@
 </section>
 <section class="view" id="view-analyze"><div class="section-intro"><p class="eyebrow">01 / INPUT &amp; CONFIGURATION</p><h2>New keyword analysis</h2><p>Paste text or upload a document. Your existing extraction engine processes the content.</p></div>
 <div class="workspace-grid"><article class="panel"><div class="panel-heading"><div><p class="eyebrow">SOURCE CONTENT</p><h3>Your text</h3></div><small id="char-count">0 / 50,000</small></div>
-<textarea id="source-text" maxlength="50000" placeholder="Paste a news article, research abstract, or text to analyse..."></textarea><div class="row"><button class="text-button" id="sample-btn">＋ Load sample article</button><small>10–50,000 characters</small></div></article>
+<textarea id="source-text" maxlength="50000" placeholder="Paste a news article, research abstract, or text to analyse..."></textarea><div class="row"><button class="text-button" id="sample-btn">＋ Load sample article</button><small>10–50,000 characters</small></div><div class="upload-row"><label for="document-file">Or upload a document</label><input id="document-file" type="file" accept=".txt,.pdf,.docx"><button id="upload-document-btn" class="text-button" type="button">Upload &amp; extract text</button><small id="upload-status" role="status">TXT, PDF or DOCX · up to 2 MB · persistent storage required</small></div></article>
 <article class="panel"><p class="eyebrow">EXTRACTION SETTINGS</p><h3>Choose an approach</h3><div class="methods">
 <label><input type="radio" name="method" value="ensemble" checked><span>✦ <b>Ensemble</b><small>Combined ranking</small></span></label>
 <label><input type="radio" name="method" value="keybert"><span>◈ <b>KeyBERT-style</b><small>TF-IDF + MMR</small></span></label>
