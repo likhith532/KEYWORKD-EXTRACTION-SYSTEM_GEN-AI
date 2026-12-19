@@ -2,7 +2,9 @@
 import os
 import time
 import math
-from flask import Flask, jsonify, render_template, request\nfrom werkzeug.utils import secure_filename\nfrom document_ingestion import DocumentIngestionError, extract_document
+from flask import Flask, jsonify, render_template, request
+from werkzeug.utils import secure_filename
+from document_ingestion import DocumentIngestionError, extract_document
 from flask_cors import CORS
 from model.extractor import KeywordExtractor
 
