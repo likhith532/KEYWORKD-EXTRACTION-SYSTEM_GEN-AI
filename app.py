@@ -224,6 +224,7 @@ def persistent_document_library():
                 payload.append({
                     "document_id": document.id, "title": document.title,
                     "source_type": document.source_type, "source_url": document.source_url,
+                    "character_count": len(document.content or ""),
                     "created_at": document.created_at.isoformat() if document.created_at else None,
                     "analysis_count": len(analyses),
                     "latest_analysis_id": analyses[0].id if analyses else None,
