@@ -17,9 +17,11 @@ function showView(name){
  el("page-title").textContent=titles[name]||"Dashboard";
  if(name==="dashboard")renderDashboard();if(name==="history")renderHistory();if(name==="library")renderLibrary();
 }
-document.addEventListener("click",event=>{
- const trigger=event.target.closest("[data-view]");if(!trigger)return;
- event.preventDefault();showView(trigger.dataset.view);
+document.querySelectorAll("[data-view]").forEach(trigger=>{
+ trigger.addEventListener("click",event=>{
+  event.preventDefault();
+  showView(trigger.dataset.view);
+ });
 });
 function syncCounts(){el("char-count").textContent=input.value.length.toLocaleString()+" / 50,000";}
 input.addEventListener("input",syncCounts);
