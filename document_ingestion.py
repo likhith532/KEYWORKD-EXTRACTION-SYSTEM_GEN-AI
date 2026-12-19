@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 from pathlib import Path
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
@@ -52,6 +53,14 @@ def extract_document(filename: str, payload: bytes) -> tuple[str, str, dict]:
             pages = len(reader.pages)
             text = "\n\n".join(page.extract_text() or "" for page in reader.pages)
         else:
+            # DOCX is a ZIP container: cap expanded size and member count to
+            # avoid small compressed uploads expanding into excessive memory.
+            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+                members = archive.infolist()
+                if len(members) > 500 or sum(item.file_size for item in members) > 20 * 1024 * 1024:
+                    raise DocumentIngestionError("DOCX expands beyond the safe processing limit.")
+                if "word/document.xml" not in archive.namelist():
+                    raise DocumentIngestionError("The DOCX file is missing its document content.")
             from docx import Document as DocxDocument
             document = DocxDocument(io.BytesIO(payload))
             paragraphs = [p.text for p in document.paragraphs if p.text.strip()]
