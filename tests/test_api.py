@@ -106,3 +106,20 @@ def test_extraction_contract_reports_database_disabled_without_changing_results(
     assert response.json["keywords"][0]["keyword"] == "rake-keyword"
     assert response.json["persistence"]["enabled"] is False
     assert response.json["persistence"]["saved"] is False
+
+
+
+def test_document_analysis_requires_database(client, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    response = client.post("/api/documents/1/analyze", json={"method": "ensemble"})
+    assert response.status_code == 503
+
+
+def test_document_analysis_rejects_unknown_algorithm(client):
+    response = client.post("/api/documents/1/analyze", json={"method": "unknown"})
+    assert response.status_code == 400
+
+
+def test_document_analysis_rejects_invalid_settings(client):
+    response = client.post("/api/documents/1/analyze", json={"method": "rake", "top_n": 99})
+    assert response.status_code == 400
