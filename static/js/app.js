@@ -76,7 +76,7 @@ async function renderLibrary(){
   if(!data.documents.length){body.innerHTML='<tr><td colspan="6" class="empty-state">Upload a TXT, PDF or DOCX document to get started.</td></tr>';return;}
   data.documents.forEach(doc=>{
    const tr=document.createElement("tr");
-   tr.innerHTML="<td>"+esc(doc.title)+"</td><td>"+esc((doc.source_type||"").toUpperCase())+"</td><td>"+Number(doc.character_count||0).toLocaleString()+"</td><td>"+Number(doc.analysis_count||0)+"</td><td>"+(doc.latest_analysis_version?"v"+doc.latest_analysis_version:"—")+"</td><td><button class='text-button' data-analyze-document='"+doc.document_id+"'>Analyze</button></td>";
+   tr.innerHTML="<td>"+esc(doc.title)+"</td><td>"+esc((doc.source_type||"").toUpperCase())+"</td><td>"+Number(doc.character_count||0).toLocaleString()+"</td><td>"+Number(doc.analysis_count||0)+"</td><td>"+(doc.latest_analysis_version?"v"+doc.latest_analysis_version:"—")+"</td><td><button class='text-button' data-analyze-document='"+doc.document_id+"'>Analyze</button> <button class='text-button' data-view-versions='"+doc.document_id+"'>Versions</button></td>";
    body.append(tr);
   });
   body.querySelectorAll("[data-analyze-document]").forEach(button=>button.addEventListener("click",async()=>{
@@ -90,9 +90,47 @@ async function renderLibrary(){
     showView("analyze");renderLibrary();
    }catch(error){status.textContent=error.message;button.disabled=false;}
   }));
+  body.querySelectorAll("[data-view-versions]").forEach(button=>button.addEventListener("click",()=>loadDocumentVersions(Number(button.dataset.viewVersions),button.closest("tr").cells[0].textContent)));
  }catch(error){status.textContent=error.message;body.innerHTML='<tr><td colspan="6" class="empty-state">Research Library is temporarily unavailable.</td></tr>';}
 }
 
+
+
+async function loadDocumentVersions(documentId,title){
+ const panel=el("version-workspace"),status=el("version-status"),list=el("version-list");
+ panel.hidden=false;el("version-title").textContent=title+" · version history";status.textContent="Loading versions…";list.replaceChildren();el("version-diff").replaceChildren();
+ try{
+  const response=await fetch("/api/documents/"+documentId+"/versions"),data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.error||"Could not load versions.");
+  const versions=data.versions||[];status.textContent=versions.length+" saved version"+(versions.length===1?"":"s");
+  if(!versions.length){list.textContent="No analysis versions yet.";return;}
+  const from=el("version-from"),to=el("version-to");from.replaceChildren();to.replaceChildren();
+  versions.forEach(version=>{
+   const optionLabel="v"+version.analysis_version+" · "+LABELS[version.method]+" · "+fmtDate(version.created_at);
+   [from,to].forEach(select=>{const option=document.createElement("option");option.value=version.id;option.textContent=optionLabel;select.append(option);});
+   const row=document.createElement("div");row.className="version-row";
+   const detail=document.createElement("div");detail.innerHTML="<b>Version "+version.analysis_version+"</b><small>"+esc(LABELS[version.method]||version.method)+" · "+fmtDate(version.created_at)+" · "+(version.keywords||[]).length+" keywords</small>";
+   const restore=document.createElement("button");restore.type="button";restore.className="text-button";restore.textContent="Restore as new version";
+   restore.addEventListener("click",async()=>{
+    if(!window.confirm("Restore this snapshot as a new version? Existing versions will remain unchanged."))return;
+    restore.disabled=true;try{const r=await fetch("/api/documents/"+documentId+"/versions/"+version.id+"/restore",{method:"POST"});const d=await r.json();if(!r.ok||!d.success)throw new Error(d.error||"Restore failed.");status.textContent="Restored as version "+d.restored.analysis_version;await loadDocumentVersions(documentId,title);await renderLibrary();}catch(error){status.textContent=error.message;restore.disabled=false;}
+   });
+   row.append(detail,restore);list.append(row);
+  });
+  if(versions.length>1){from.selectedIndex=versions.length-1;to.selectedIndex=0;}
+  el("compare-versions-btn").onclick=async()=>{
+   const a=from.value,b=to.value;if(!a||!b||a===b){el("version-diff").textContent="Choose two different versions.";return;}
+   const r=await fetch("/api/documents/"+documentId+"/versions/compare?from="+encodeURIComponent(a)+"&to="+encodeURIComponent(b));
+   const d=await r.json();if(!r.ok||!d.success){el("version-diff").textContent=d.error||"Comparison failed.";return;}
+   const host=el("version-diff");host.replaceChildren();
+   const summary=document.createElement("p");summary.textContent="Added "+d.summary.added+" · Removed "+d.summary.removed+" · Retained "+d.summary.retained;host.append(summary);
+   [["Added",d.added],["Removed",d.removed],["Score changes",d.retained.filter(x=>x.score_delta!==0)]].forEach(([label,items])=>{
+    const section=document.createElement("section"),heading=document.createElement("h4");heading.textContent=label;section.append(heading);
+    const text=document.createElement("p");text.textContent=items.length?items.map(x=>x.keyword+(x.score_delta!==undefined?" ("+(x.score_delta>0?"+":"")+x.score_delta.toFixed(3)+")":"")).join(" · "):"None";section.append(text);host.append(section);
+   });
+  };
+ }catch(error){status.textContent=error.message;}
+}
 
 async function renderCollections(){
  const host=el("collections-list"),status=el("collections-status");
