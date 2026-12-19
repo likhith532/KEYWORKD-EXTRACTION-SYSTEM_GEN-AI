@@ -235,6 +235,58 @@ def persistent_document_library():
         return jsonify({"success": False, "error": "Persistent document library is temporarily unavailable."}), 503
 
 
+
+@app.post("/api/documents/<int:document_id>/analyze")
+def analyze_persistent_document(document_id):
+    """Run an existing extraction method against a stored document."""
+    data = request.get_json(silent=True) or {}
+    method = data.get("method", "ensemble")
+    if method not in KeywordExtractor.METHODS:
+        return jsonify({"success": False, "error": "Choose keybert, yake, rake or ensemble."}), 400
+    try:
+        top_n = int(data.get("top_n", 10))
+        diversity = float(data.get("diversity", 0.5))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "top_n and diversity must be numeric."}), 400
+    if top_n < 1 or top_n > 30 or not 0 <= diversity <= 1:
+        return jsonify({"success": False, "error": "top_n must be 1–30 and diversity must be between 0 and 1."}), 400
+    if not os.getenv("DATABASE_URL", "").strip():
+        return jsonify({"success": False, "error": "Persistent storage is not configured."}), 503
+    try:
+        from persistence.database import session_scope
+        from persistence.repository import get_document, save_analysis, serialize_analysis
+        with session_scope() as session:
+            document = get_document(session, document_id)
+            if document is None:
+                return jsonify({"success": False, "error": "Document not found."}), 404
+            content = document.content
+            title = document.title
+            source_type = document.source_type
+        started = time.perf_counter()
+        if method == "ensemble":
+            raw = get_extractor().extract_all(content, top_n, diversity)
+            results = {name: [{"keyword": word, "score": score} for word, score in rows]
+                       for name, rows in raw.items()}
+            keywords = results.get("ensemble", [])
+            extra = {"algorithm_results": results}
+        else:
+            rows = get_extractor().extract(content, method, top_n, diversity)
+            keywords = [{"keyword": word, "score": score} for word, score in rows]
+            extra = {}
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        with session_scope() as session:
+            analysis = save_analysis(
+                session, text=content, method=method, top_n=top_n, diversity=diversity,
+                keywords=keywords, processing_time_ms=elapsed_ms, title=title,
+                source_type=source_type, results=extra,
+            )
+            result = serialize_analysis(analysis)
+        return jsonify({"success": True, "analysis": result}), 201
+    except Exception:
+        app.logger.exception("Stored document analysis failed")
+        return jsonify({"success": False, "error": "Document analysis failed. Please retry."}), 500
+
+
 @app.errorhandler(413)
 def too_large(_error):
     return jsonify({"success":False,"error":"Request body is too large."}), 413
