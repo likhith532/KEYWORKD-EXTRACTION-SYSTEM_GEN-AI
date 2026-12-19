@@ -19,8 +19,11 @@ def test_browser_extract_and_copy_with_yake():
             page.goto(f"http://127.0.0.1:{server.server_port}", wait_until="networkidle")
             assert page.title() == "Keyword Extraction System"
             assert page.locator('.nav-item[data-view="analytics"]').count() == 0
-            assert page.locator("#document-file").count() == 0
+            assert page.locator("#document-file").count() == 1
+            assert page.locator("#upload-document-btn").count() == 1
+            assert page.locator("#upload-document-btn").is_disabled() is False
             assert page.locator('.nav-item[data-view="history"]').count() == 1
+            assert page.locator('.nav-item[data-view="library"]').count() == 1
             page.locator('.nav-item[data-view="analyze"]').click()
             page.locator("#source-text").fill(
                 "The central bank reviewed inflation, interest rates, consumer prices, "
