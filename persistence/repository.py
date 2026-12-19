@@ -5,7 +5,7 @@ boundaries remain explicit and can be tested without a live Neon instance.
 """
 import hashlib
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from persistence.models import Analysis, Document, Keyword
@@ -30,20 +30,36 @@ def save_analysis(
     results: dict | None = None,
 ) -> Analysis:
     """Persist one document, analysis and its ranked keyword rows."""
-    document = Document(
-        title=title,
-        source_type=source_type,
-        source_url=source_url,
-        content=text,
-        content_hash=content_digest(text),
+    digest = content_digest(text)
+    document = session.scalar(
+        select(Document).where(Document.content_hash == digest).order_by(Document.id.asc()).limit(1)
     )
+    if document is None:
+        document = Document(
+            title=title,
+            source_type=source_type,
+            source_url=source_url,
+            content=text,
+            content_hash=digest,
+        )
+        session.add(document)
+        session.flush()
+    else:
+        # Preserve original document identity and source metadata.
+        if title and document.title == "Untitled document":
+            document.title = title
+    version = session.scalar(
+        select(func.count(Analysis.id)).where(Analysis.document_id == document.id)
+    ) or 0
+    result_payload = dict(results or {})
+    result_payload["analysis_version"] = int(version) + 1
     analysis = Analysis(
         document=document,
         method=method,
         top_n=top_n,
         diversity=diversity,
         processing_time_ms=processing_time_ms,
-        results_json=results or {},
+        results_json=result_payload,
     )
     for rank, item in enumerate(keywords, start=1):
         term = str(item["keyword"]).strip()
@@ -71,4 +87,48 @@ def list_recent_analyses(session: Session, limit: int = 20) -> list[Analysis]:
     safe_limit = max(1, min(int(limit), 100))
     return list(session.scalars(
         select(Analysis).order_by(Analysis.created_at.desc(), Analysis.id.desc()).limit(safe_limit)
+    ))
+
+
+def serialize_analysis(analysis: Analysis) -> dict:
+    """Convert a persisted analysis into a stable API response."""
+    document = analysis.document
+    return {
+        "id": analysis.id,
+        "analysis_id": analysis.id,
+        "document_id": analysis.document_id,
+        "analysis_version": (analysis.results_json or {}).get("analysis_version", 1),
+        "title": document.title if document else "Deleted document",
+        "source_type": document.source_type if document else None,
+        "source_url": document.source_url if document else None,
+        "text": document.content if document else None,
+        "method": analysis.method,
+        "top_n": analysis.top_n,
+        "diversity": analysis.diversity,
+        "processing_time_ms": analysis.processing_time_ms,
+        "status": analysis.status,
+        "results": analysis.results_json or {},
+        "keywords": [
+            {"keyword": item.keyword, "score": item.score, "rank": item.rank}
+            for item in analysis.keywords
+        ],
+        "created_at": analysis.created_at.isoformat() if analysis.created_at else None,
+    }
+
+
+def list_documents(session: Session, limit: int = 50) -> list[Document]:
+    safe_limit = max(1, min(int(limit), 100))
+    return list(session.scalars(
+        select(Document).order_by(Document.created_at.desc(), Document.id.desc()).limit(safe_limit)
+    ))
+
+
+def get_document(session: Session, document_id: int) -> Document | None:
+    return session.get(Document, document_id)
+
+
+def list_document_analyses(session: Session, document_id: int) -> list[Analysis]:
+    return list(session.scalars(
+        select(Analysis).where(Analysis.document_id == document_id)
+        .order_by(Analysis.created_at.desc(), Analysis.id.desc())
     ))
