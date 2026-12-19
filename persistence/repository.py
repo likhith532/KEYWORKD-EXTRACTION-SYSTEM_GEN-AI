@@ -132,3 +132,42 @@ def list_document_analyses(session: Session, document_id: int) -> list[Analysis]
         select(Analysis).where(Analysis.document_id == document_id)
         .order_by(Analysis.created_at.desc(), Analysis.id.desc())
     ))
+
+
+
+def save_document(
+    session: Session, *, title: str, source_type: str, content: str,
+    source_url: str | None = None, metadata: dict | None = None,
+) -> tuple[Document, bool]:
+    """Create a document once per content digest; return (document, created)."""
+    digest = content_digest(content)
+    existing = session.scalar(
+        select(Document).where(Document.content_hash == digest)
+        .order_by(Document.id.asc()).limit(1)
+    )
+    if existing is not None:
+        return existing, False
+    document = Document(
+        title=title[:255], source_type=source_type, source_url=source_url,
+        content=content, content_hash=digest, metadata_json=metadata or {},
+    )
+    session.add(document)
+    session.flush()
+    return document, True
+
+
+def serialize_document(document: Document, *, include_content: bool = False) -> dict:
+    """Serialize document metadata without exposing full text by default."""
+    payload = {
+        "document_id": document.id,
+        "title": document.title,
+        "source_type": document.source_type,
+        "source_url": document.source_url,
+        "content_hash": document.content_hash,
+        "character_count": len(document.content or ""),
+        "metadata": document.metadata_json or {},
+        "created_at": document.created_at.isoformat() if document.created_at else None,
+    }
+    if include_content:
+        payload["text"] = document.content
+    return payload
