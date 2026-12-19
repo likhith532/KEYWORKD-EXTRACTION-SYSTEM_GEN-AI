@@ -9,8 +9,18 @@ const readHistory=()=>{try{const value=JSON.parse(localStorage.getItem(HISTORY_K
 const writeHistory=items=>{try{localStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(0,100)));}catch{el("status").textContent="Results generated, but browser storage is full; export or remove old history."; }};
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtDate=value=>new Date(value).toLocaleString();
-function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav-item").forEach(v=>v.classList.toggle("active",v.dataset.view===name));const titles={dashboard:"Dashboard",analyze:"New analysis",compare:"Compare algorithms",history:"Analysis history",library:"Research library"};el("page-title").textContent=titles[name]||"Dashboard";if(name==="dashboard")renderDashboard();if(name==="history")renderHistory();if(name==="library")renderLibrary();}
-document.querySelectorAll("[data-view]").forEach(node=>node.addEventListener("click",()=>showView(node.dataset.view)));
+function showView(name){
+ const target=el("view-"+name);if(!target)return;
+ document.querySelectorAll(".view").forEach(view=>{view.classList.toggle("active",view===target);});
+ document.querySelectorAll(".nav-item").forEach(item=>item.classList.toggle("active",item.dataset.view===name));
+ const titles={dashboard:"Dashboard",analyze:"New analysis",compare:"Compare algorithms",history:"Analysis history",library:"Research library"};
+ el("page-title").textContent=titles[name]||"Dashboard";
+ if(name==="dashboard")renderDashboard();if(name==="history")renderHistory();if(name==="library")renderLibrary();
+}
+document.addEventListener("click",event=>{
+ const trigger=event.target.closest("[data-view]");if(!trigger)return;
+ event.preventDefault();showView(trigger.dataset.view);
+});
 function syncCounts(){el("char-count").textContent=input.value.length.toLocaleString()+" / 50,000";}
 input.addEventListener("input",syncCounts);
 const sample="Artificial intelligence is transforming modern education by providing personalized learning experiences for students. AI-powered learning platforms analyze student performance, identify knowledge gaps, and recommend suitable study materials. Teachers can use artificial intelligence tools to automate routine tasks, evaluate student progress, and improve classroom engagement. Machine learning and natural language processing are helping educational institutions develop intelligent tutoring systems. However, schools must also address data privacy, algorithmic bias, and responsible AI usage. The future of education depends on combining innovative technology with human creativity, critical thinking, and effective teaching practices.";
