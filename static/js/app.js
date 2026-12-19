@@ -164,7 +164,44 @@ el("collection-form")?.addEventListener("submit",async event=>{
  catch(error){el("collections-status").textContent=error.message;}finally{button.disabled=false;}
 });
 
+async function loadResearchInsights(){
+ const status=el("insights-status");
+ try{
+  const [insightResponse,trendResponse]=await Promise.all([
+   fetch("/api/intelligence/insights"),fetch("/api/intelligence/trends?days=14")
+  ]);
+  const [insightData,trendData]=await Promise.all([insightResponse.json(),trendResponse.json()]);
+  if(!insightResponse.ok||!insightData.success)throw new Error(insightData.error||"Insights unavailable.");
+  if(!insightData.enabled){status.textContent="Configure DATABASE_URL for persistent insights";return;}
+  const data=insightData.insights||{};
+  el("insight-documents").textContent=Number(data.document_count||0).toLocaleString();
+  el("insight-analyses").textContent=Number(data.analysis_count||0).toLocaleString();
+  el("insight-keywords").textContent=Number(data.keyword_count||0).toLocaleString();
+  el("insight-covered").textContent=Number(data.documents_with_analysis||0).toLocaleString();
+  const top=el("insight-top-keywords");top.replaceChildren();
+  const terms=data.top_cross_document_keywords||[];
+  if(!terms.length)top.innerHTML='<span class="muted">Run analyses across multiple documents to discover recurring themes.</span>';
+  terms.slice(0,8).forEach(item=>{
+   const row=document.createElement("div");row.className="insight-term";
+   const name=document.createElement("span");name.textContent=item.keyword;
+   const meta=document.createElement("b");meta.textContent=item.document_count+" docs";
+   row.append(name,meta);top.append(row);
+  });
+  const trend=el("insight-trends");trend.replaceChildren();
+  const points=trendData.success&&trendData.trends?trendData.trends:[];
+  if(!points.length)trend.innerHTML='<span class="muted">No saved activity in the selected period.</span>';
+  points.slice(-7).forEach(point=>{
+   const row=document.createElement("div");row.className="trend-row";
+   const date=document.createElement("span");date.textContent=point.date;
+   const count=document.createElement("b");count.textContent=point.analyses+" analyses";
+   const detail=document.createElement("small");detail.textContent=point.keywords+" keywords · "+point.documents+" documents";
+   row.append(date,count,detail);trend.append(row);
+  });
+  status.textContent="Live database metrics";
+ }catch(error){status.textContent=error.message;}
+}
 function renderDashboard(){
+ loadResearchInsights();
  const items=readHistory(),total=items.reduce((s,x)=>s+(x.keywords?.length||0),0),avg=items.length?items.reduce((s,x)=>s+Number(x.processing_time||0),0)/items.length:0;
  el("stat-analyses").textContent=items.length;el("stat-keywords").textContent=total;el("stat-documents").textContent=new Set(items.map(x=>x.text)).size;el("stat-time").textContent=items.length?avg.toFixed(2)+"s":"—";
  const recent=el("dashboard-recent");recent.replaceChildren();recent.className=items.length?"recent-list":"recent-list empty-state";
