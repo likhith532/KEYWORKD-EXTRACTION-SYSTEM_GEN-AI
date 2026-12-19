@@ -80,3 +80,29 @@ def test_compare_endpoint_returns_all_four_methods(client):
     assert r.json["keyword_method_counts"] == {f"{method}-keyword": 1 for method in FakeExtractor.METHODS}
     assert set(r.json["results"]) == set(FakeExtractor.METHODS)
 
+
+
+
+def test_persistent_history_is_optional_without_database(client, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    response = client.get("/api/analyses")
+    assert response.status_code == 200
+    assert response.json == {"success": True, "enabled": False, "analyses": []}
+
+
+def test_document_library_is_optional_without_database(client, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    response = client.get("/api/documents")
+    assert response.status_code == 200
+    assert response.json == {"success": True, "enabled": False, "documents": []}
+
+
+def test_extraction_contract_reports_database_disabled_without_changing_results(client, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    response = client.post("/api/extract", json={
+        "text": "A sufficiently long article for keyword extraction.", "method": "rake"
+    })
+    assert response.status_code == 200
+    assert response.json["keywords"][0]["keyword"] == "rake-keyword"
+    assert response.json["persistence"]["enabled"] is False
+    assert response.json["persistence"]["saved"] is False
