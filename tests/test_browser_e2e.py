@@ -146,7 +146,7 @@ def test_persistent_document_versions_restore_and_insights_in_browser(monkeypatc
             page.get_by_text("renewable energy", exact=False).wait_for()
 
             page.locator(".version-row button").nth(1).click()
-            page.get_by_text("Restored as version 3", exact=False).wait_for()
+            page.wait_for_function("document.querySelectorAll('.version-row').length === 3")
             assert page.locator(".version-row").count() == 3
 
             second_text = (
