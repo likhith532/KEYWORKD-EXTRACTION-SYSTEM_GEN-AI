@@ -10,3 +10,4 @@ alembic>=1.14,<2.0
 psycopg[binary]>=3.2,<4.0
 pytest>=8.0,<9.0
 playwright>=1.48,<2.0
+pypdf>=5.0,<7.0\npython-docx>=1.1,<2.0\n
