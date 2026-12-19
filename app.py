@@ -2,12 +2,12 @@
 import os
 import time
 import math
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request\nfrom werkzeug.utils import secure_filename\nfrom document_ingestion import DocumentIngestionError, extract_document
 from flask_cors import CORS
 from model.extractor import KeywordExtractor
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
-app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH", 1_048_576))
+app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH", 2 * 1024 * 1024))
 # Same-origin UI is the default; configure CORS_ORIGINS only for an external client.
 if os.getenv('CORS_ORIGINS'):
     CORS(app, origins=[v.strip() for v in os.getenv('CORS_ORIGINS','').split(',') if v.strip()])
