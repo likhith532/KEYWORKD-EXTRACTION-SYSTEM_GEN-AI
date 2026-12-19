@@ -28,5 +28,28 @@ jobs:
         run: pytest -q -m "not keybert"
       - name: Run browser end-to-end test
         run: pytest -q tests/test_browser_e2e.py
+      - name: Detect optional Neon staging configuration
+        id: neon-staging
+        env:
+          NEON_STAGING_DATABASE_URL: ${{ secrets.NEON_STAGING_DATABASE_URL }}
+        run: |
+          if [ -n "${NEON_STAGING_DATABASE_URL}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Apply Alembic migrations to isolated Neon staging database
+        if: steps.neon-staging.outputs.configured == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.NEON_STAGING_DATABASE_URL }}
+        run: alembic upgrade head
+      - name: Run Neon PostgreSQL persistent workflow verification
+        if: steps.neon-staging.outputs.configured == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.NEON_STAGING_DATABASE_URL }}
+        run: pytest -q -m postgres tests/test_postgres_e2e.py
+      - name: Report skipped Neon staging verification
+        if: steps.neon-staging.outputs.configured != 'true'
+        run: echo "::notice title=Neon staging verification skipped::Add the NEON_STAGING_DATABASE_URL repository secret to enable isolated PostgreSQL migration and end-to-end tests."
       - name: Compile Python
         run: python -m compileall -q app.py model persistence migrations tests
