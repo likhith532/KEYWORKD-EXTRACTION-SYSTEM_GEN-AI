@@ -25,6 +25,8 @@ def test_browser_extract_and_copy_with_yake():
             assert page.locator('.nav-item[data-view="history"]').count() == 1
             assert page.locator('.nav-item[data-view="library"]').count() == 1
             page.locator('.nav-item[data-view="analyze"]').click()
+            page.locator("#view-analyze").wait_for(state="visible", timeout=5000)
+            assert "active" in page.locator("#view-analyze").get_attribute("class")
             page.locator("#source-text").fill(
                 "The central bank reviewed inflation, interest rates, consumer prices, "
                 "employment, housing demand and economic growth. Financial markets "
