@@ -249,13 +249,26 @@ function renderDashboard(){
  if(!items.length){usage.textContent="Run an analysis to see method usage.";return;}
  METHODS.forEach(m=>{const count=items.filter(x=>x.method===m).length,row=document.createElement("div");row.className="usage-row";row.innerHTML="<span>"+LABELS[m]+"</span><div class='usage-track'><i style='width:"+(count/items.length*100)+"%'></i></div><b>"+count+"</b>";usage.append(row);});
 }
-function renderHistory(){
- const items=readHistory(),query=el("history-search").value.toLowerCase(),method=el("history-method").value,body=el("history-table");body.replaceChildren();
+async function renderHistory(){
+ const items=readHistory(),query=el("history-search").value.toLowerCase(),method=el("history-method").value,body=el("history-table");
+ body.replaceChildren();
  const rows=items.filter(x=>(!method||x.method===method)&&(!query||(x.title+" "+(x.keywords||[]).map(k=>k.keyword).join(" ")).toLowerCase().includes(query)));
- if(!rows.length){body.innerHTML='<tr><td colspan="6" class="empty-state">No matching analyses.</td></tr>';return;}
+ if(!rows.length)body.innerHTML='<tr><td colspan="6" class="empty-state">No matching browser analyses.</td></tr>';
  rows.forEach(x=>{const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(x.title)+"</td><td>"+esc(LABELS[x.method]||x.method)+"</td><td>"+(x.keywords?.length||0)+"</td><td>"+Number(x.processing_time||0).toFixed(2)+"s</td><td>"+fmtDate(x.created_at)+"</td><td><button class='text-button' data-open='"+esc(x.id)+"'>Open</button> <button class='text-button danger' data-delete='"+esc(x.id)+"'>Delete</button></td>";body.append(tr);});
  body.querySelectorAll("[data-open]").forEach(button=>button.addEventListener("click",()=>{const x=readHistory().find(v=>v.id===button.dataset.open);if(!x)return;input.value=x.text;syncCounts();document.querySelector('input[name="method"][value="'+x.method+'"]').checked=true;last=x.keywords||[];renderKeywords(last);el("results-section").hidden=false;el("status").textContent="Loaded saved analysis.";showView("analyze");}));
  body.querySelectorAll("[data-delete]").forEach(button=>button.addEventListener("click",()=>{writeHistory(readHistory().filter(x=>x.id!==button.dataset.delete));renderHistory();renderDashboard();}));
+ const persistentBody=el("persistent-history-table"),persistentStatus=el("persistent-history-status");
+ if(!persistentBody)return;
+ persistentBody.replaceChildren();persistentStatus.textContent="Loading database records…";
+ try{
+  const response=await fetch("/api/analyses?limit=100"),data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.error||"Persistent history unavailable.");
+  if(!data.enabled){persistentStatus.textContent="DATABASE_URL not configured";persistentBody.innerHTML='<tr><td colspan="5" class="empty-state">Configure persistent storage to view database history.</td></tr>';return;}
+  const saved=(data.analyses||[]).filter(x=>(!method||x.method===method)&&(!query||((x.title||"")+" "+(x.keywords||[]).map(k=>k.keyword).join(" ")).toLowerCase().includes(query)));
+  persistentStatus.textContent=saved.length+" saved records";
+  if(!saved.length){persistentBody.innerHTML='<tr><td colspan="5" class="empty-state">No matching persistent analyses.</td></tr>';return;}
+  saved.forEach(item=>{const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(item.title)+"</td><td>"+esc(LABELS[item.method]||item.method)+"</td><td>v"+item.analysis_version+"</td><td>"+(item.keywords||[]).length+"</td><td>"+fmtDate(item.created_at)+"</td>";persistentBody.append(tr);});
+ }catch(error){persistentStatus.textContent=error.message;persistentBody.innerHTML='<tr><td colspan="5" class="empty-state">Persistent history is temporarily unavailable.</td></tr>';}
 }
 el("history-search").addEventListener("input",renderHistory);el("history-method").addEventListener("change",renderHistory);
 
