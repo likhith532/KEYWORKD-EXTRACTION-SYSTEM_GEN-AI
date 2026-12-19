@@ -3,7 +3,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from persistence.models import Base
-from persistence.repository import get_analysis, list_recent_analyses, save_analysis
+from persistence.repository import get_analysis, list_recent_analyses, save_analysis, serialize_analysis
 
 
 def make_session():
@@ -61,4 +61,30 @@ def test_recent_history_limit_is_bounded():
     with Session() as session:
         assert len(list_recent_analyses(session, 2)) == 2
         assert len(list_recent_analyses(session, 10000)) == 3
+    engine.dispose()
+
+
+
+def test_repeated_analysis_reuses_document_and_increments_version():
+    engine, Session = make_session()
+    sample = "A stable research document about language processing and information retrieval."
+    with Session.begin() as session:
+        first = save_analysis(
+            session, text=sample, method="ensemble", top_n=2, diversity=0.5,
+            keywords=[{"keyword": "Language Processing", "score": 0.9}],
+        )
+        first_id, document_id = first.id, first.document_id
+    with Session.begin() as session:
+        second = save_analysis(
+            session, text=sample, method="yake", top_n=2, diversity=0.5,
+            keywords=[{"keyword": "Information Retrieval", "score": 0.8}],
+        )
+        second_id = second.id
+    with Session() as session:
+        first = get_analysis(session, first_id)
+        second = get_analysis(session, second_id)
+        assert first.document_id == document_id == second.document_id
+        assert serialize_analysis(first)["analysis_version"] == 1
+        assert serialize_analysis(second)["analysis_version"] == 2
+        assert len(list_recent_analyses(session, 10)) == 2
     engine.dispose()
