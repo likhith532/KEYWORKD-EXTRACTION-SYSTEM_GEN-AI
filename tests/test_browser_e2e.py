@@ -114,6 +114,8 @@ def test_persistent_document_versions_restore_and_insights_in_browser(monkeypatc
             page = browser.new_page()
             page.on("dialog", lambda dialog: dialog.accept())
             page.goto(f"http://127.0.0.1:{server.server_port}", wait_until="networkidle")
+            page.locator('.nav-item[data-view="analyze"]').click()
+            page.locator("#view-analyze").wait_for(state="visible")
 
             first_text = (
                 b"Climate policy research examines renewable energy transitions, "
@@ -163,8 +165,9 @@ def test_persistent_document_versions_restore_and_insights_in_browser(monkeypatc
             page.locator("#upload-document-btn").click()
             page.get_by_text("Document saved to Research Library.", exact=False).wait_for()
             page.locator('.nav-item[data-view="library"]').click()
-            page.locator("[data-analyze-document]").nth(1).wait_for()
-            page.locator("[data-analyze-document]").nth(1).click()
+            health_row = page.locator("#library-table tr").filter(has_text="health-research")
+            health_row.locator("[data-analyze-document]").wait_for()
+            health_row.locator("[data-analyze-document]").click()
             page.get_by_text("Saved analysis version 1", exact=False).wait_for()
 
             page.locator('.nav-item[data-view="dashboard"]').click()
