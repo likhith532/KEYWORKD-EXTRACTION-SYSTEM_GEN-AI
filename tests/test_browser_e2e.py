@@ -101,7 +101,8 @@ def test_persistent_document_versions_restore_and_insights_in_browser(monkeypatc
 
     monkeypatch.setenv("DATABASE_URL", "postgresql://test:test@localhost/test")
     monkeypatch.setattr(database, "session_scope", test_session_scope)
-    extractor = DeterministicExtractor()\n    monkeypatch.setattr(app_module, "get_extractor", lambda: extractor)
+    extractor = DeterministicExtractor()
+    monkeypatch.setattr(app_module, "get_extractor", lambda: extractor)
     app_module.app.config.update(TESTING=True)
 
     server = make_server("127.0.0.1", 0, app_module.app)
