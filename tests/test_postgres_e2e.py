@@ -29,8 +29,9 @@ class DeterministicStagingExtractor:
 
     METHODS = ("keybert", "yake", "rake", "ensemble")
 
-    def __init__(self) -> None:
+    def __init__(self, shared_term: str) -> None:
         self.calls = 0
+        self.shared_term = shared_term
 
     def extract_all(self, text: str, top_n: int = 10, diversity: float = 0.5):
         self.calls += 1
@@ -39,7 +40,7 @@ class DeterministicStagingExtractor:
             2: "renewable energy",
             3: "public health",
         }.get(self.calls, "research policy")
-        rows = [("shared research", 0.95), (variant, 0.82)]
+        rows = [(self.shared_term, 0.95), (variant, 0.82)]
         return {method: rows[:top_n] for method in self.METHODS}
 
     def extract(self, text: str, method: str = "ensemble", top_n: int = 10, diversity: float = 0.5):
@@ -54,7 +55,8 @@ def test_neon_persistent_document_version_and_intelligence_workflow(monkeypatch)
     title_a = f"staging-verification-{token}-climate"
     title_b = f"staging-verification-{token}-health"
     created_document_ids: list[int] = []
-    extractor = DeterministicStagingExtractor()
+    shared_term = f"shared-research-{token}"
+    extractor = DeterministicStagingExtractor(shared_term)
 
     monkeypatch.setattr(app_module, "get_extractor", lambda: extractor)
     app_module.app.config.update(TESTING=True)
@@ -155,7 +157,7 @@ def test_neon_persistent_document_version_and_intelligence_workflow(monkeypatch)
         assert keyword_response.status_code == 200, keyword_response.get_json()
         shared = next(
             item for item in keyword_response.get_json()["keywords"]
-            if item["keyword"] == "shared research"
+            if item["keyword"] == shared_term
         )
         assert shared["document_count"] == 2
         assert shared["analysis_occurrences"] == 2
@@ -177,11 +179,14 @@ def test_neon_persistent_document_version_and_intelligence_workflow(monkeypatch)
         reopened_client = app_module.app.test_client()
         persisted = reopened_client.get("/api/analyses?limit=100")
         assert persisted.status_code == 200, persisted.get_json()
-        records = [
-            item for item in persisted.get_json()["analyses"]
-            if item["document_id"] in created_document_ids
+        persistent_analysis_ids = [
+            version_1["id"], version_2["id"], restored["analysis_id"],
+            second_document_analysis.get_json()["analysis"]["id"],
         ]
-        assert len(records) == 4
+        for analysis_id in persistent_analysis_ids:
+            record = reopened_client.get(f"/api/analyses/{analysis_id}")
+            assert record.status_code == 200, record.get_json()
+            assert record.get_json()["analysis"]["id"] == analysis_id
     finally:
         # Delete only these uniquely created staging test documents. ORM
         # cascades remove their analysis, keyword and collection-link rows.
